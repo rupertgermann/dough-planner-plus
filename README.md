@@ -122,10 +122,10 @@ The repository includes [.env.example](.env.example):
 
 ```env
 OPENAI_API_KEY=
-OPENAI_RECIPE_IMPORT_MODEL=gpt-5-mini
+OPENAI_RECIPE_IMPORT_MODEL=gpt-6.1-terra
 ```
 
-The server reads `OPENAI_API_KEY` for AI import. Quick Parse and URL imports that find usable JSON-LD work without a key. `OPENAI_RECIPE_IMPORT_MODEL` is optional and defaults to `gpt-5-mini`.
+The server reads `OPENAI_API_KEY` for AI import. Quick Parse and URL imports that find usable JSON-LD work without a key. `OPENAI_RECIPE_IMPORT_MODEL` is optional and defaults to `gpt-6.1-terra`.
 
 ## Import flow
 
