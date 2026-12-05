@@ -45,7 +45,7 @@ it("normalizes the extracted recipe and sends a cleaned, bounded request without
     steps: draft.steps,
   });
   expect(mocks.createOpenAI).toHaveBeenCalledExactlyOnceWith({ apiKey: "local-test-key" });
-  expect(mocks.responses).toHaveBeenCalledExactlyOnceWith("gpt-5-mini");
+  expect(mocks.responses).toHaveBeenCalledExactlyOnceWith("gpt-6.1-terra");
   const prefix = `${source}\n\n`;
   expect(mocks.generateObject).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({
     model: "fixture-responses-model",
@@ -57,7 +57,7 @@ it("normalizes the extracted recipe and sends a cleaned, bounded request without
   expect(request.system).toContain("Do not invent ingredients, timings, or tags");
   expect(request.system).toContain("Use durationMinutes = 0 when the timing is not stated");
   expect(mocks.logRecipeImportEvent).toHaveBeenNthCalledWith(1, context, "ai.parse.start", {
-    modelId: "gpt-5-mini", hasApiKey: true, sourceLength: 16_000,
+    modelId: "gpt-6.1-terra", hasApiKey: true, sourceLength: 16_000,
   });
   expect(mocks.logRecipeImportEvent).toHaveBeenNthCalledWith(2, context, "ai.parse.success", {
     ingredientCount: 1, stepCount: 1, warningCount: 1,
@@ -96,6 +96,6 @@ it.each([
   mocks.generateObject.mockRejectedValue(error);
   await expect(parseRecipeWithAI(source, context)).rejects.toMatchObject({ statusCode, message, allowQuickParseFallback });
   expect(mocks.logRecipeImportError).toHaveBeenCalledExactlyOnceWith(context, "ai.parse.failure", error, {
-    modelId: "gpt-5-mini", sourceLength: source.length,
+    modelId: "gpt-6.1-terra", sourceLength: source.length,
   });
 });
