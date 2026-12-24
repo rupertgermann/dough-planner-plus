@@ -31,7 +31,7 @@ export function PhotoList({ photos, onRemove }: { photos: string[]; onRemove?: (
       {photos.map((src, index) => (
         <div key={index} className="relative">
           <Dialog>
-            <DialogTrigger className="block rounded-md">
+            <DialogTrigger className="block rounded-md print:!block">
               <img src={src} alt={`Bake photo ${index + 1}`} loading="lazy" className="size-24 rounded-md border object-cover" />
             </DialogTrigger>
             <DialogContent aria-describedby={undefined} className="max-w-3xl p-2 [&>button]:bg-background [&>button]:opacity-100">

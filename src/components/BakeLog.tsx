@@ -75,7 +75,7 @@ function BakeForm({ recipeId, onSave, onCancel }: {
   }
 
   return (
-    <div className="mt-4 space-y-5 border-t pt-5">
+    <div className="mt-4 space-y-5 border-t pt-5 print:hidden">
       {(draft.failed || draft.restored) && <p role="status" className="text-sm text-muted-foreground">
         {draft.failed ? "This draft couldn’t be stored in this tab. Save before leaving." : "Restored your unsaved bake entry."}
       </p>}
@@ -117,6 +117,7 @@ function BakeForm({ recipeId, onSave, onCancel }: {
 
 export function BakeLog({ recipe, onUpdated }: { recipe: Recipe; onUpdated: (recipe: Recipe) => void }) {
   const [adding, setAdding] = useState(false);
+  const [printed, setPrinted] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   function close() {
     setAdding(false);
@@ -139,10 +140,18 @@ export function BakeLog({ recipe, onUpdated }: { recipe: Recipe; onUpdated: (rec
   }
 
   return (
-    <section className="panel" aria-labelledby="log-heading">
+    <section className={cn("panel", !printed && "print:hidden")} aria-labelledby="log-heading">
       <div className="section-head">
         <h2 id="log-heading">Bake log</h2>
-        {!adding && <Button ref={trigger} variant="outline" onClick={() => setAdding(true)}><Plus /> Log a bake</Button>}
+        <div className="flex flex-wrap items-center gap-x-4 print:hidden">
+          {recipe.bakeLog.length > 0 && (
+            <label className="flex min-h-10 cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+              <input type="checkbox" className="size-4 accent-primary" checked={printed} onChange={event => setPrinted(event.target.checked)} />
+              Print with recipe
+            </label>
+          )}
+          {!adding && <Button ref={trigger} variant="outline" onClick={() => setAdding(true)}><Plus /> Log a bake</Button>}
+        </div>
       </div>
       {adding && <BakeForm recipeId={recipe.id} onCancel={close} onSave={entry => {
         const saved = changeLog(entries => [entry, ...entries], "Bake logged.");

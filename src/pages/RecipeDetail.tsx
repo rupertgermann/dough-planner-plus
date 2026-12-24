@@ -196,7 +196,7 @@ function RecipePage({ recipe, scheduleFirst, refresh }: { recipe: Recipe; schedu
           </div>
           <BakingSchedule recipe={recipe} target={plan.target} onTargetChange={target => updatePlan({ target })} />
         </div>
-        <div id="bake-log" tabIndex={-1} className="mt-5 scroll-mt-5 lg:mt-7 print:hidden">
+        <div id="bake-log" tabIndex={-1} className="mt-5 scroll-mt-5 lg:mt-7">
           <BakeLog recipe={recipe} onUpdated={refresh} />
         </div>
       </main>

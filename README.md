@@ -8,7 +8,7 @@ Keep bread recipes in your browser and work backward from the time you want a lo
 
 1. Open a starter recipe, add an example, create a recipe or import one. The editor keeps unfinished work in the current tab.
 2. Choose a batch size from 0.5× to 3×. Baker’s percentages use the combined flour weight. Estimated hydration uses measured water and milk and excludes starter. If a flour weight is missing, the app leaves the estimate out.
-3. Choose a ready date and time or select **Plan from now**. Day headings mark overnight steps. Print the scaled recipe and schedule together.
+3. Choose a ready date and time or select **Plan from now**. Day headings mark overnight steps. Print the scaled recipe and schedule together. Select **Print with recipe** in the bake log to include your notes.
 4. Start individual timers or tap the step numbers to mark work complete. If you haven’t picked a ready time, the first timer you start sets that step’s start time. Active timers stay accessible as you browse. Keep the app open for alerts. The browser may suspend background tabs, and a closed app cannot promise a notification. When you return, timers use the actual elapsed time.
 5. Record a bake with notes, ratings and up to four photos. The water temperature and batch cost calculators are under the ingredients.
 

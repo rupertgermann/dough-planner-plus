@@ -39,12 +39,12 @@ export function BatchCost({ ingredients, scale }: Props) {
     const unit = baseUnit(ingredient.unit) || "item";
     const name = ingredient.name.trim().toLowerCase();
     const key = JSON.stringify([name, unit.toLowerCase()]);
-    // Legacy prices were entered per gram without a unit in the storage key.
-    const legacy = unit.toLowerCase() === "g" && typeof prices[name] === "number" ? prices[name] : undefined;
-    const price = prices[key] ?? legacy;
+    // Older versions stored one price per name, for whatever unit the recipe used.
+    const price = prices[key] ?? prices[name];
+    const unitUnknown = price !== undefined && prices[key] === undefined && unit.toLowerCase() !== "g";
     const amount = parseAmount(ingredient.amount);
     const subtotal = amount && price ? amount * scale * price : 0;
-    return { ingredient, key, price, unit, subtotal, amount };
+    return { ingredient, key, price, unit, unitUnknown, subtotal, amount };
   });
   const total = rows.reduce((sum, { subtotal }) => sum + subtotal, 0);
 
@@ -55,7 +55,9 @@ export function BatchCost({ ingredients, scale }: Props) {
     if (value === "") {
       delete next[key];
       const [name, unit] = JSON.parse(key);
-      if (unit === "g") delete next[name];
+      // An older price would reappear here. Keep it only for recipes that weigh this ingredient in grams.
+      if (unit !== "g" && next[name] !== undefined) next[JSON.stringify([name, "g"])] ??= next[name];
+      delete next[name];
     }
     setPrices(next);
     try {
@@ -87,6 +89,7 @@ export function BatchCost({ ingredients, scale }: Props) {
           </span>
         </div>
       ))}
+      {rows.some(row => row.unitUnknown) && <p className="text-xs text-muted-foreground">Some prices were saved without a unit. Check that they match the unit shown.</p>}
       {total > 0 && <>
         <div className="flex items-center justify-between gap-3 rounded-md bg-muted px-4 py-3" role="status">
           <span>Total cost</span>
