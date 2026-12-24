@@ -42,18 +42,17 @@ function openLibrary(recipes: Recipe[]) {
 }
 
 function visibleRecipeIds() {
-  return screen.getAllByRole("link").map((link) => link.getAttribute("href"))
-    .filter((target) => target?.startsWith("/view/")).map((target) => target?.replace("/view/", ""));
+  return Array.from(document.querySelectorAll<HTMLAnchorElement>("article h2 a"), link => link.pathname.slice("/view/".length));
 }
 
 it("resets pagination when searching and combines text and tag filters", () => {
   const rolls = Array.from({ length: 14 }, (_, i) => ({ ...recipe, id: `roll-${i}`, name: `Roll ${i}`, tags: [] }));
   openLibrary([zebra, ...rolls, recipe]);
-  const next = screen.getByRole("button", { name: "Next →" });
-  const prev = screen.getByRole("button", { name: "← Prev" });
+  const next = screen.getByRole("button", { name: "Next page" });
+  const prev = screen.getByRole("button", { name: "Previous page" });
   expect(prev).toBeDisabled();
   expect(visibleRecipeIds()).toHaveLength(15);
-  expect(screen.getByText("16 recipes")).toBeVisible();
+  expect(screen.getByRole("status")).toHaveTextContent("16 recipes");
   fireEvent.click(next);
   expect(visibleRecipeIds()).toEqual(["zebra"]);
   expect(next).toBeDisabled();
@@ -79,15 +78,16 @@ it("resets pagination when searching and combines text and tag filters", () => {
   expect(screen.getByText("Try a different search or filter.")).toBeVisible();
 });
 
-it("offers the first-recipe actions and loads demos without a page reload", () => {
+it("offers the first-recipe actions and loads demos without a page reload", async () => {
   openLibrary([]);
   expect(screen.queryByPlaceholderText("Search recipes…")).not.toBeInTheDocument();
-  expect(screen.queryByRole("button", { name: "Next →" })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: "Next page" })).not.toBeInTheDocument();
   expect(screen.getByRole("heading", { name: "No recipes yet" })).toBeVisible();
   const emptyState = within(screen.getByRole("main"));
-  expect(emptyState.getByRole("link", { name: "Import Recipe" })).toHaveAttribute("href", "/import");
-  expect(emptyState.getByRole("link", { name: "Add Recipe" })).toHaveAttribute("href", "/recipe/new");
-  fireEvent.click(screen.getByRole("button", { name: "Load Demos" }));
+  expect(emptyState.getByRole("link", { name: "Import" })).toHaveAttribute("href", "/import");
+  expect(emptyState.getByRole("link", { name: "New recipe" })).toHaveAttribute("href", "/recipe/new");
+  fireEvent.click(screen.getByRole("button", { name: "Add examples" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Add all 15 recipes" }));
   const demos = getRecipes();
   expect(demos.map(({ id }) => id)).toEqual(DEMO_RECIPES.map(({ id }) => id));
   expect(demos.every(({ bakeLog }) => bakeLog.length === 0)).toBe(true);
@@ -98,34 +98,44 @@ it("offers the first-recipe actions and loads demos without a page reload", () =
 it("refreshes the library after restoring a backup and keeps the original for a duplicate ID", async () => {
   openLibrary([recipe]);
   fireEvent.click(screen.getByRole("button", { name: "Backup" }));
-  const dialog = screen.getByRole("dialog", { name: "Backup & Restore" });
+  const dialog = screen.getByRole("dialog", { name: "Backup and restore" });
   const picker = dialog.querySelector<HTMLInputElement>('input[type="file"]')!;
   const file = new File([JSON.stringify([{ ...recipe, name: "Do not replace this loaf" }, oat])],
     "recipes.json", { type: "application/json" });
   fireEvent.change(picker, { target: { files: [file] } });
 
-  const restored = await screen.findByRole("link", { name: /Oat Tin/ });
+  const restored = await screen.findByRole("link", { name: "Oat Tin" });
   expect(restored).toHaveAttribute("href", "/view/oat");
-  expect(within(restored).getByText("Whole Grain")).toBeVisible();
-  expect(screen.getByRole("link", { name: /Amber Rye/ })).toBeVisible();
+  expect(within(restored.closest("article")!).getByText("Whole Grain")).toBeVisible();
+  expect(screen.getByRole("link", { name: "Amber Rye" })).toBeVisible();
   expect(screen.queryByText("Do not replace this loaf")).not.toBeInTheDocument();
   expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
   expect(toast.success).toHaveBeenCalledWith("Imported 1 recipe (1 skipped)");
   expect(getRecipes()).toEqual([recipe, oat]);
 });
 
-it.each([
-  ["Edit Oat Tin", "Edit Oat Tin"],
-  ["Timetable for Oat Tin", "Oat Tin timetable"],
-])("opens the selected recipe from its %s control", (action, heading) => {
-  openLibrary([recipe, { ...oat, description: "", tags: [], steps: [] }]);
-  const card = within(screen.getByRole("link", { name: /Oat Tin/ }));
-  expect(card.getByText("No description")).toBeVisible();
+it("keeps recipe navigation separate from editing and planning", () => {
+  openLibrary([recipe, { ...oat, description: "", tags: [] }]);
+  const card = within(screen.getByRole("link", { name: "Oat Tin" }).closest("article")!);
   expect(card.getByText("1 ingredient")).toBeVisible();
-  expect(card.getByText("0 steps")).toBeVisible();
-  fireEvent.click(card.getByRole("button", { name: action }));
-  expect(screen.getByRole("heading", { name: heading })).toBeVisible();
+  expect(card.getByText("1 step")).toBeVisible();
+  expect(card.getByRole("link", { name: "Plan bake for Oat Tin" })).toHaveAttribute("href", "/timetable/oat#schedule");
+  fireEvent.keyDown(card.getByRole("button", { name: "Actions for Oat Tin" }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Edit recipe" }));
+  expect(screen.getByRole("heading", { name: "Edit Oat Tin" })).toBeVisible();
 });
+
+it("offers an editor shortcut when a recipe has no steps", () => {
+  openLibrary([{ ...oat, steps: [] }]);
+  expect(screen.getByText("0 steps")).toBeVisible();
+  fireEvent.click(screen.getByRole("link", { name: "Add steps" }));
+  expect(screen.getByRole("heading", { name: "Edit Oat Tin" })).toBeVisible();
+});
+
+function requestDelete(name: string) {
+  fireEvent.keyDown(screen.getByRole("button", { name: `Actions for ${name}` }), { key: "Enter" });
+  fireEvent.click(screen.getByRole("menuitem", { name: "Delete" }));
+}
 
 it("keeps the recipe card when storage rejects deletion", () => {
   openLibrary([recipe, oat]);
@@ -133,7 +143,7 @@ it("keeps the recipe card when storage rejects deletion", () => {
     throw new Error("Storage is read-only");
   });
   try {
-    fireEvent.click(screen.getByRole("button", { name: "Delete Oat Tin" }));
+    requestDelete("Oat Tin");
     const confirmation = within(screen.getByRole("alertdialog", { name: 'Delete "Oat Tin"?' }));
     expect(confirmation.getByText(/permanently removed/)).toBeVisible();
     fireEvent.click(confirmation.getByRole("button", { name: "Delete" }));
@@ -161,19 +171,19 @@ it("sorts by name, baking time, and both recipe dates", () => {
     ["Last updated", ["zebra", "amber", "oat"]],
     ["Name", ["amber", "oat", "zebra"]],
   ] as const) {
-    fireEvent.keyDown(screen.getByRole("combobox"), { key: "Enter" });
-    fireEvent.click(screen.getByRole("option", { name: label }));
+    const option = screen.getByRole<HTMLOptionElement>("option", { name: label });
+    fireEvent.change(screen.getByRole("combobox", { name: "Sort recipes" }), { target: { value: option.value } });
     expect(visibleRecipeIds()).toEqual(ids);
   }
 });
 
 it("deletes only the selected recipe after confirmation", () => {
   openLibrary([recipe, zebra]);
-  fireEvent.click(screen.getByRole("button", { name: "Delete Zebra Rye" }));
+  requestDelete("Zebra Rye");
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Cancel" }));
   expect(getRecipes()).toEqual([recipe, zebra]);
 
-  fireEvent.click(screen.getByRole("button", { name: "Delete Zebra Rye" }));
+  requestDelete("Zebra Rye");
   fireEvent.click(within(screen.getByRole("alertdialog")).getByRole("button", { name: "Delete" }));
   expect(getRecipes()).toEqual([recipe]);
   expect(visibleRecipeIds()).toEqual(["amber"]);

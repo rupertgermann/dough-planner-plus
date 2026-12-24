@@ -26,14 +26,13 @@ afterEach(() => {
 
 function openForm() {
   const view = render(<BakeLog recipe={recipe} onUpdated={vi.fn()} />);
-  fireEvent.click(screen.getByRole("button", { name: "Log a Bake" }));
+  fireEvent.click(screen.getByRole("button", { name: "Log a bake" }));
   return view;
 }
 
 function pickRating(label: string, rating: number) {
   const section = screen.getByText(label, { exact: true }).parentElement!;
-  // The UI draws each selectable star as an SVG.
-  fireEvent.click(section.querySelectorAll("svg")[rating - 1]);
+  fireEvent.click(within(section).getByRole("radio", { name: `${rating} out of 5` }));
 }
 
 it("requires notes, resets a cancelled draft, and saves the selected bake details", () => {
@@ -41,16 +40,17 @@ it("requires notes, resets a cancelled draft, and saves the selected bake detail
   let notes = screen.getByPlaceholderText(/How did this bake go/);
   let changes = screen.getByPlaceholderText(/Less hydration/);
   fireEvent.change(notes, { target: { value: "   " } });
-  fireEvent.click(screen.getByRole("button", { name: "Save Entry" }));
-  expect(toast.error).toHaveBeenCalledWith("Please add some notes about your bake");
+  fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
+  expect(screen.getByRole("alert")).toHaveTextContent("Please add some notes about your bake");
+  expect(notes).toHaveFocus();
   expect(getRecipes()[0].bakeLog).toEqual([]);
   fireEvent.change(changes, { target: { value: "Discard this" } });
   pickRating("Crumb", 1);
-  pickRating("Oven Spring", 5);
+  pickRating("Oven spring", 5);
   expect(screen.getByText("Dense / tight")).toBeVisible();
   expect(screen.getByText("Great rise")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Cancel" }));
-  fireEvent.click(screen.getByRole("button", { name: "Log a Bake" }));
+  fireEvent.click(screen.getByRole("button", { name: "Log a bake" }));
 
   notes = screen.getByPlaceholderText(/How did this bake go/);
   changes = screen.getByPlaceholderText(/Less hydration/);
@@ -58,9 +58,9 @@ it("requires notes, resets a cancelled draft, and saves the selected bake detail
   expect(changes).toHaveValue("");
   expect(screen.getByText("Decent")).toBeVisible();
   expect(screen.getByText("Moderate")).toBeVisible();
-  pickRating("Overall Rating", 5);
+  pickRating("Overall rating", 5);
   pickRating("Crumb", 4);
-  pickRating("Oven Spring", 2);
+  pickRating("Oven spring", 2);
   expect(screen.getByText("Open & airy")).toBeVisible();
   expect(screen.getByText("Flat")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Golden" }));
@@ -68,15 +68,15 @@ it("requires notes, resets a cancelled draft, and saves the selected bake detail
   fireEvent.click(screen.getByRole("button", { name: "Deep golden" }));
   fireEvent.change(notes, { target: { value: "  Strong crust  " } });
   fireEvent.change(changes, { target: { value: "  Shape tighter  " } });
-  fireEvent.click(screen.getByRole("button", { name: "Save Entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
 
   expect(getRecipes()[0].bakeLog).toMatchObject([{
     rating: 5, crumbRating: 4, ovenSpring: 2, crustColor: "Deep golden", notes: "Strong crust", changes: "Shape tighter",
   }]);
-  expect(screen.getByRole("button", { name: "Log a Bake" })).toBeVisible();
-  expect(toast.success).toHaveBeenCalledWith("Bake logged!");
+  expect(screen.getByRole("button", { name: "Log a bake" })).toBeVisible();
+  expect(toast.success).toHaveBeenCalledWith("Bake logged.");
 
-  fireEvent.click(screen.getByRole("button", { name: "Log a Bake" }));
+  fireEvent.click(screen.getByRole("button", { name: "Log a bake" }));
   expect(screen.getByRole("button", { name: "Deep golden", pressed: false })).toBeVisible();
   const crust = screen.getByRole("button", { name: "Dark / caramelised", pressed: false });
   fireEvent.click(crust);
@@ -84,11 +84,27 @@ it("requires notes, resets a cancelled draft, and saves the selected bake detail
   fireEvent.click(crust);
   expect(crust).toHaveAttribute("aria-pressed", "false");
   fireEvent.change(screen.getByPlaceholderText(/How did this bake go/), { target: { value: "Fresh draft" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save Entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
   expect(getRecipes()[0].bakeLog[0]).toMatchObject({
     rating: 4, crumbRating: 3, ovenSpring: 3, notes: "Fresh draft", changes: "",
   });
   expect(getRecipes()[0].bakeLog[0]).not.toHaveProperty("crustColor");
+});
+
+it("restores a draft in this tab and appends it to the latest recipe without reverting edits", () => {
+  const view = openForm();
+  fireEvent.change(screen.getByPlaceholderText(/How did this bake go/), { target: { value: "Extra steam" } });
+  pickRating("Overall rating", 5);
+  view.unmount();
+  const newer = { ...recipe, name: "Revised loaf", notes: "Keep chilled" };
+  localStorage.setItem("bread-planner-recipes", JSON.stringify([newer]));
+  openForm();
+  expect(screen.getByPlaceholderText(/How did this bake go/)).toHaveValue("Extra steam");
+  fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
+  expect(getRecipes()[0]).toMatchObject({
+    name: "Revised loaf", notes: "Keep chilled", bakeLog: [{ rating: 5, notes: "Extra steam" }],
+  });
+  expect(sessionStorage.getItem("bread-planner-log-draft:test-bake")).toBeNull();
 });
 
 it("caps uploads at four, resizes photos, and retains only the photos left in the draft", async () => {
@@ -125,11 +141,12 @@ it("caps uploads at four, resizes photos, and retains only the photos left in th
   expect(openPicker).toHaveBeenCalledOnce();
   fireEvent.change(picker!, { target: { files: [] } });
   expect(screen.getByText("Photos (0/4)")).toBeVisible();
-  fireEvent.change(picker!, { target: { files: [new File(["broken"], "broken.png", { type: "image/png" })] } });
-  await vi.waitFor(() => expect(toast.error).toHaveBeenCalledWith("Failed to process image"));
-  expect(screen.getByText("Photos (0/4)")).toBeVisible();
+  const broken = new File(["broken"], "broken.png", { type: "image/png" });
   const files = Array.from({ length: 5 }, (_, index) => new File(["fixture"], `${index}.png`, { type: "image/png" }));
-  fireEvent.change(picker!, { target: { files } });
+  fireEvent.change(picker!, { target: { files: [files[0], broken, files[1]] } });
+  expect(await screen.findByText("Photos (2/4)")).toBeVisible();
+  expect(toast.error).toHaveBeenCalledWith("1 photo couldn’t be opened. Try JPEG or PNG.");
+  fireEvent.change(picker!, { target: { files: files.slice(2) } });
   expect(await screen.findByText("Photos (4/4)")).toBeVisible();
   expect(screen.getAllByRole("img", { name: /Bake photo/ })).toHaveLength(4);
   expect(screen.queryByRole("button", { name: "Gallery" })).not.toBeInTheDocument();
@@ -138,7 +155,7 @@ it("caps uploads at four, resizes photos, and retains only the photos left in th
   expect(drawImage).toHaveBeenNthCalledWith(1, expect.anything(), 0, 0, 800, 450);
   expect(drawImage).toHaveBeenNthCalledWith(2, expect.anything(), 0, 0, 400, 200);
   expect(encode).toHaveBeenCalledWith("image/jpeg", 0.8);
-  expect(revoke).toHaveBeenCalledTimes(4);
+  expect(revoke).toHaveBeenCalledTimes(5);
   fireEvent.change(picker!, { target: { files: [files[4]] } });
   expect(toast.error).toHaveBeenCalledWith("Maximum 4 photos per entry");
   expect(drawImage).toHaveBeenCalledTimes(4);
@@ -146,7 +163,7 @@ it("caps uploads at four, resizes photos, and retains only the photos left in th
   fireEvent.click(screen.getByRole("button", { name: "Remove photo 2" }));
   expect(screen.getByText("Photos (3/4)")).toBeVisible();
   fireEvent.change(screen.getByPlaceholderText(/How did this bake go/), { target: { value: "Photo record" } });
-  fireEvent.click(screen.getByRole("button", { name: "Save Entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
   const [saved] = getRecipes();
   expect(saved.bakeLog[0].photos).toEqual([
     "data:image/jpeg;base64,800x450", "data:image/jpeg;base64,450x200", "data:image/jpeg;base64,500x200",
@@ -175,14 +192,14 @@ it("shows historical observations and retains entries when deletion is canceled 
   const onUpdated = vi.fn();
   render(<BakeLog recipe={logged} onUpdated={onUpdated} />);
 
-  for (const label of ["Crumb 4/5", "Spring 2/5", "Crust: Deep golden", "↻ Bake longer"]) {
+  for (const label of ["Crumb 4/5", "Spring 2/5", "Crust: Deep golden", "Next time: Bake longer"]) {
     expect(screen.getByText(label)).toBeVisible();
   }
   expect(screen.getByText(new Intl.DateTimeFormat(undefined, {
     year: "numeric", month: "short", day: "numeric",
   }).format(new Date(recent.date)))).toBeVisible();
   expect(screen.getAllByText(/Crumb |Spring |Crust:/)).toHaveLength(3);
-  expect(screen.getAllByText(/↻/)).toHaveLength(1);
+  expect(screen.getAllByText(/Next time:/)).toHaveLength(1);
 
   const [removeRecent] = screen.getAllByRole("button", { name: "Delete bake entry" });
   fireEvent.click(removeRecent);
@@ -212,7 +229,7 @@ it("keeps a bake draft available when storage is full", () => {
   vi.spyOn(Storage.prototype, "setItem").mockImplementationOnce(() => {
     throw new DOMException("Quota exceeded", "QuotaExceededError");
   });
-  fireEvent.click(screen.getByRole("button", { name: "Save Entry" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
   expect(toast.error).toHaveBeenCalledWith("Storage full — try removing old photos or entries");
   expect(notes).toHaveValue("Good crumb");
   expect(getRecipes()[0].bakeLog).toEqual([]);
@@ -235,26 +252,26 @@ it("reports camera denial, captures a frame, and releases the camera on close an
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Camera" }));
-    const dialog = await screen.findByRole("dialog", { name: "Take a Photo" });
+    const dialog = await screen.findByRole("dialog", { name: "Take a photo" });
     const video = dialog.querySelector("video")!;
     await vi.waitFor(() => expect(video.srcObject).toBe(stream));
     expect(getUserMedia).toHaveBeenLastCalledWith({ video: { facingMode: "environment", width: { ideal: 1280 } } });
     Object.defineProperties(video, { videoWidth: { value: 640 }, videoHeight: { value: 480 } });
     fireEvent.click(within(dialog).getByRole("button", { name: "Capture" }));
-    expect(drawImage).toHaveBeenCalledExactlyOnceWith(video, 0, 0);
+    expect(drawImage).toHaveBeenCalledExactlyOnceWith(video, 0, 0, 640, 480);
     expect(encode).toHaveBeenCalledExactlyOnceWith("image/jpeg", 0.8);
     expect(encode.mock.instances[0]).toMatchObject({ width: 640, height: 480 });
     expect(stop).toHaveBeenCalledOnce();
     expect(screen.getByRole("img", { name: "Bake photo 1" })).toHaveAttribute("src", "data:image/jpeg;base64,ZnJhbWU=");
 
     fireEvent.click(screen.getByRole("button", { name: "Camera" }));
-    const reopened = await screen.findByRole("dialog", { name: "Take a Photo" });
+    const reopened = await screen.findByRole("dialog", { name: "Take a photo" });
     fireEvent.click(within(reopened).getByRole("button", { name: "Close" }));
     expect(stop).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole("dialog")).not.toBeInTheDocument();
 
     fireEvent.click(screen.getByRole("button", { name: "Camera" }));
-    expect(await screen.findByRole("dialog", { name: "Take a Photo" })).toBeVisible();
+    expect(await screen.findByRole("dialog", { name: "Take a photo" })).toBeVisible();
     form.unmount();
     expect(stop).toHaveBeenCalledTimes(3);
   } finally {

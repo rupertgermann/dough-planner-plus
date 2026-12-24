@@ -7,6 +7,7 @@ import RecipeDetail from "@/pages/RecipeDetail";
 import RecipeEditor from "@/pages/RecipeEditor";
 import TimetableView from "@/pages/TimetableView";
 import { toast } from "sonner";
+import { saveRecipe } from "@/lib/storage";
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 
@@ -97,7 +98,7 @@ it.each(["detail", "timetable"] as const)("schedules three steps in order across
     "2026-11-18 00:09", "Bake loaf",
   ]);
   if (view === "detail") {
-    expect(screen.getByText("Ready: 2026-11-18 at 00:20 • Start at 2026-11-17 21:47")).toBeInTheDocument();
+    expect(screen.getByText(/Start .* at 2026-11-17 21:47 · Ready .* at 2026-11-18 00:20/)).toBeInTheDocument();
   }
 });
 
@@ -112,8 +113,64 @@ it("preserves decimal quantities for display and print and scales small amounts"
   expect(screen.getByText("to taste")).toBeVisible();
 });
 
+it("plans a long bake in the future and recovers when the ready time is cleared", () => {
+  localStorage.setItem("bread-planner-recipes", JSON.stringify([{
+    ...recipe, steps: [{ ...recipe.steps[0], durationMinutes: 18 * 60 }],
+  }]));
+  const { container } = show("detail");
+  const firstStep = () => container.querySelector("ol time") as HTMLTimeElement;
+  expect(Date.parse(firstStep().dateTime)).toBeGreaterThan(Date.now());
+  const time = screen.getByLabelText("Ready time");
+  fireEvent.change(time, { target: { value: "" } });
+  expect(time).toHaveAttribute("aria-invalid", "true");
+  expect(screen.getByText("Choose a valid date and time.")).toBeVisible();
+  expect(firstStep()).toBeNull();
+  fireEvent.click(screen.getByRole("button", { name: "Plan from now" }));
+  expect(Date.parse(firstStep().dateTime)).toBe(Date.now());
+  expect(time).toHaveAttribute("aria-invalid", "false");
+});
+
+it("anchors an unplanned bake to the first timer started, even partway through the recipe", () => {
+  localStorage.setItem("bread-planner-recipes", JSON.stringify([{
+    ...recipe, steps: [...recipe.steps, { id: "bake", name: "Bake", durationMinutes: 45, instructions: "" }],
+  }]));
+  const first = show("detail");
+  const startedAt = new Date().toISOString();
+  fireEvent.click(screen.getAllByRole("button", { name: "Start" })[1]);
+  expect(first.container.querySelectorAll("ol time")[1]).toHaveAttribute("datetime", startedAt);
+  first.unmount();
+  vi.setSystemTime(Date.now() + 10 * 60_000);
+  const reopened = show("timetable");
+  expect(screen.getByRole("timer")).toHaveTextContent("35:00");
+  expect(reopened.container.querySelectorAll("ol time")[1]).toHaveAttribute("datetime", startedAt);
+});
+
+it("retains a scaled plan, running and paused time across views, and drops a timer when its duration changes", () => {
+  const first = show("detail");
+  fireEvent.click(screen.getByRole("button", { name: "2×" }));
+  fireEvent.change(screen.getByLabelText("Ready time"), { target: { value: "16:12" } });
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
+  first.unmount();
+  vi.setSystemTime(Date.now() + 17_000);
+  const next = show("timetable");
+  expect(screen.getByRole("timer")).toHaveTextContent("0:43");
+  expect(screen.getByRole("button", { name: "2×", pressed: true })).toBeVisible();
+  expect(screen.getByLabelText("Ready time")).toHaveValue("16:12");
+  fireEvent.click(screen.getByRole("button", { name: "Pause" }));
+  next.unmount();
+  vi.setSystemTime(Date.now() + 160_000);
+  const paused = show("detail");
+  expect(screen.getByRole("timer")).toHaveTextContent("0:43");
+  paused.unmount();
+  saveRecipe({ ...recipe, steps: [{ ...recipe.steps[0], durationMinutes: 90 }] });
+  show("detail");
+  expect(screen.queryByRole("timer")).toBeNull();
+  expect(within(screen.getByRole("list", { name: "Baking steps" })).getByText("1h 30m")).toBeVisible();
+});
+
 it("calculates the water temperature without levain", () => {
   show("detail");
+  fireEvent.click(screen.getByText("Water temperature"));
   expect(screen.getByRole("checkbox", { name: "Uses preferment / levain" })).not.toBeChecked();
   const target = within(screen.getByText("Target DDT (°C)").parentElement!).getByRole("spinbutton");
   fireEvent.change(target, { target: { value: "25.5" } });
@@ -127,6 +184,7 @@ it("includes the levain temperature when the recipe contains levain", () => {
   }]));
 
   show("detail");
+  fireEvent.click(screen.getByText("Water temperature"));
   expect(screen.getByRole("checkbox", { name: "Uses preferment / levain" })).toBeChecked();
   const levain = within(screen.getByText("Levain (°C)").parentElement!).getByRole("spinbutton");
   fireEvent.change(levain, { target: { value: "18.5" } });
@@ -164,16 +222,19 @@ it("calculates baker's percentages using both flours and keeps them after saving
   const editor = openEditor();
   fireEvent.click(screen.getByRole("button", { name: "Calc %" }));
   expect(percentages()).toEqual(["70.0", "30.0", "60.0", "10.0", "0.3", "0.0", ""]);
-  fireEvent.click(screen.getByRole("button", { name: "Save Recipe" }));
+  fireEvent.click(screen.getByRole("button", { name: "Save recipe" }));
   expect(screen.getByRole("heading", { name: "Saved recipe" })).toBeVisible();
   editor.unmount();
 
   openEditor();
   expect(percentages()).toEqual(["70.0", "30.0", "60.0", "10.0", "0.3", "0.0", ""]);
+  fireEvent.change(screen.getByLabelText("Ingredient 3 amount"), { target: { value: "325" } });
+  expect(percentages()[2]).toBe("65.0");
 });
 
 it("updates the total cost when the batch is scaled", () => {
   show("detail");
+  fireEvent.click(screen.getByText("Batch cost"));
   const [yeastCost, saltCost] = screen.getAllByPlaceholderText("0.00");
   fireEvent.change(yeastCost, { target: { value: "0.8" } });
   fireEvent.change(saltCost, { target: { value: "3" } });
@@ -197,11 +258,12 @@ it("tracks elapsed time through delayed callbacks, pause, resume and reset", () 
   act(() => vi.advanceTimersByTime(1000));
   expect(screen.getByText("0:29")).toBeVisible();
   fireEvent.click(screen.getByRole("button", { name: "Reset" }));
+  expect(screen.queryByRole("timer")).not.toBeInTheDocument();
+  fireEvent.click(screen.getByRole("button", { name: "Start" }));
   expect(screen.getByText("1:00")).toBeVisible();
-  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
   vi.setSystemTime(Date.now() + 120_000);
   act(() => vi.advanceTimersByTime(1000));
-  expect(screen.getByText("✓ Done")).toBeVisible();
+  expect(screen.getByText("Done")).toBeVisible();
   expect(toast.success).toHaveBeenCalledTimes(1);
   act(() => vi.advanceTimersByTime(5000));
   expect(toast.success).toHaveBeenCalledTimes(1);
@@ -211,7 +273,7 @@ it("announces completion once when several overdue ticks occur before a render",
   show("timetable");
   fireEvent.click(screen.getByRole("button", { name: "Start" }));
   act(() => vi.advanceTimersByTime(65_000));
-  expect(screen.getByText("✓ Done")).toBeVisible();
+  expect(screen.getByText("Done")).toBeVisible();
   expect(toast.success).toHaveBeenCalledTimes(1);
 });
 
@@ -231,30 +293,34 @@ it("requests notification permission and completes two independent timers", asyn
 
   try {
     show("timetable");
-    const enable = screen.getByRole("button", { name: /Enable Notifications/ });
+    const enable = screen.getByRole("button", { name: /Enable timer alerts/ });
     await act(async () => fireEvent.click(enable));
-    expect(toast.error).toHaveBeenCalledWith("Notification permission denied");
+    expect(toast.error).toHaveBeenCalledWith(expect.stringMatching(/Allow notifications/));
     expect(enable).toBeVisible();
     await act(async () => fireEvent.click(enable));
-    expect(screen.getByText("On", { exact: true })).toBeVisible();
+    expect(screen.getByText("Alerts on", { exact: true })).toBeVisible();
     expect(toast.success).toHaveBeenCalledWith("Notifications enabled!");
-    expect(screen.queryByRole("button", { name: /Enable Notifications/ })).not.toBeInTheDocument();
+    expect(screen.queryByRole("button", { name: /Enable timer alerts/ })).not.toBeInTheDocument();
 
     const [startRest, startProof] = screen.getAllByRole("button", { name: "Start" });
     fireEvent.click(startRest);
     fireEvent.click(startProof);
     expect(screen.getByText("1:01:00")).toBeVisible();
     act(() => vi.advanceTimersByTime(60_000));
-    expect(screen.getAllByText("✓ Done")).toHaveLength(1);
+    expect(screen.getAllByText("Done")).toHaveLength(1);
     expect(screen.getByText("1:00:00")).toBeVisible();
-    expect(notifications).toHaveBeenCalledExactlyOnceWith("🍞 Step Complete!", {
-      body: '"Rest" is done. Time for the next step!', icon: "/favicon.ico",
+    expect(notifications).toHaveBeenCalledExactlyOnceWith("Step complete", {
+      body: '"Rest" is done. Time for the next step!', icon: "/pwa-icon-192.png",
     });
 
-    notifications.permission = "denied";
+    await act(async () => fireEvent.click(screen.getByRole("button", { name: /disable timer alerts/ })));
+    expect(notifications.permission).toBe("granted");
+    fireEvent.click(screen.getByRole("button", { name: "Clear completed" }));
+    expect(screen.queryByText("Done")).toBeNull();
+    expect(screen.getByRole("timer")).toHaveTextContent("1:00:00");
     vi.setSystemTime(Date.now() + 3_599_000);
     act(() => vi.advanceTimersByTime(1_000));
-    expect(screen.getAllByText("✓ Done")).toHaveLength(2);
+    expect(screen.getAllByText("Done")).toHaveLength(1);
     expect(notifications).toHaveBeenCalledOnce();
     expect(toast.success).toHaveBeenCalledWith('"Proof" timer finished!');
   } finally {
@@ -266,7 +332,7 @@ it("offers a way to add steps when the timetable is empty", () => {
   localStorage.setItem("bread-planner-recipes", JSON.stringify([{ ...recipe, steps: [] }]));
   show("timetable");
   expect(screen.getByText("No steps defined yet.")).toBeVisible();
-  expect(screen.getByRole("link", { name: /Add baking steps/ })).toHaveAttribute("href", "/recipe/test");
+  expect(screen.getByRole("link", { name: /Add baking steps/ })).toHaveAttribute("href", "/recipe/test#step-0-name");
   expect(screen.queryByRole("button", { name: "Start" })).not.toBeInTheDocument();
 });
 
@@ -288,7 +354,7 @@ it("formats long countdowns and can restart a finished step without browser noti
   expect(screen.getByText("1h 5m")).toBeVisible();
   expect(screen.getByText("1h")).toBeVisible();
   expect(screen.getByText("Wait until airy")).toBeVisible();
-  expect(screen.queryByRole("button", { name: /Enable Notifications/ })).not.toBeInTheDocument();
+  expect(screen.queryByRole("button", { name: /Enable timer alerts/ })).not.toBeInTheDocument();
 
   const [startProof] = screen.getAllByRole("button", { name: "Start" });
   const startedAt = Date.now();
@@ -299,16 +365,16 @@ it("formats long countdowns and can restart a finished step without browser noti
 
   vi.setSystemTime(startedAt + 65 * 60_000 - 2_000);
   act(() => vi.advanceTimersByTime(1_000));
-  expect(screen.queryByText("✓ Done")).not.toBeInTheDocument();
+  expect(screen.queryByText("Done")).not.toBeInTheDocument();
   expect(screen.getByText("0:01")).toBeVisible();
   act(() => vi.advanceTimersByTime(1_000));
-  expect(screen.getByText("✓ Done")).toBeVisible();
+  expect(screen.getByText("Done")).toBeVisible();
   expect(toast.success).toHaveBeenCalledExactlyOnceWith('"Proof" timer finished!');
   expect(screen.queryByRole("button", { name: "Pause" })).not.toBeInTheDocument();
   expect(screen.queryByRole("button", { name: "Resume" })).not.toBeInTheDocument();
 
   fireEvent.click(screen.getByRole("button", { name: "Reset" }));
-  expect(screen.queryByText("✓ Done")).not.toBeInTheDocument();
-  fireEvent.click(screen.getByRole("button", { name: "Resume" }));
+  expect(screen.queryByText("Done")).not.toBeInTheDocument();
+  fireEvent.click(screen.getAllByRole("button", { name: "Start" })[0]);
   expect(screen.getByText("1:05:00")).toBeVisible();
 });

@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, waitFor } from "@testing-library/react";
+import { fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import { ExportImportDialog } from "@/components/ExportImportDialog";
 import { getRecipes } from "@/lib/storage";
@@ -26,7 +26,7 @@ function openBackup() {
 
 it("downloads a dated JSON backup containing the entire current library", async () => {
   const library = getRecipes();
-  vi.setSystemTime(new Date("2026-11-17T09:00:00.000Z"));
+  vi.setSystemTime(new Date(2026, 10, 17, 0, 30));
   const objectUrl = "blob:recipe-backup";
   const create = vi.fn<(blob: Blob) => string>().mockReturnValue(objectUrl);
   const revoke = vi.fn();
@@ -41,7 +41,7 @@ it("downloads a dated JSON backup containing the entire current library", async 
   });
 
   openBackup();
-  fireEvent.click(screen.getByRole("button", { name: "Export All Recipes" }));
+  fireEvent.click(screen.getByRole("button", { name: "Export all recipes" }));
 
   expect(downloads).toEqual([{ url: objectUrl, file: "bread-planner-recipes-2026-11-17.json" }]);
   expect(create).toHaveBeenCalledOnce();
@@ -55,7 +55,7 @@ it("downloads a dated JSON backup containing the entire current library", async 
   });
   expect(JSON.parse(contents)).toEqual(library);
   expect(revoke).toHaveBeenCalledExactlyOnceWith(objectUrl);
-  expect(toast.success).toHaveBeenCalledWith("Recipes exported!");
+  expect(toast.success).toHaveBeenCalledWith("Recipes exported.");
 });
 
 it("keeps the restore dialog open and preserves recipes after an invalid file", async () => {
@@ -67,8 +67,8 @@ it("keeps the restore dialog open and preserves recipes after an invalid file", 
   expect(click).toHaveBeenCalledOnce();
   fireEvent.change(picker, { target: { files: [new File(['{"not":"a recipe list"}'], "broken.json", { type: "application/json" })] } });
 
-  await waitFor(() => expect(toast.error).toHaveBeenCalledWith("Invalid JSON file — please check the format"));
-  expect(screen.getByRole("dialog", { name: "Backup & Restore" })).toBeVisible();
+  expect(await screen.findByRole("alert")).toHaveTextContent(/valid JSON backup/);
+  expect(screen.getByRole("dialog", { name: "Backup and restore" })).toBeVisible();
   expect(onImported).not.toHaveBeenCalled();
   expect(getRecipes()).toEqual(library);
 });

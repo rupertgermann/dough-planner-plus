@@ -1,96 +1,90 @@
-import { useState, useRef } from "react";
-import { Download, Upload } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-  DialogTrigger,
-} from "@/components/ui/dialog";
-import { exportRecipesJSON, importRecipesFromJSON, RecipeStorageError } from "@/lib/storage";
+import { useEffect, useRef, useState } from "react";
+import { Download, Upload, HardDriveDownload } from "lucide-react";
 import { toast } from "sonner";
+import { Button } from "@/components/ui/button";
+import { Dialog, DialogContent, DialogHeader, DialogTitle, DialogDescription, DialogTrigger } from "@/components/ui/dialog";
+import { downloadJSON } from "@/lib/download";
+import { countLabel } from "@/lib/recipe";
+import { exportRecipesJSON, importRecipesFromJSON, RecipeStorageError } from "@/lib/storage";
 
-interface Props {
-  onImported: () => void;
-}
-
-export function ExportImportDialog({ onImported }: Props) {
+export function ExportImportDialog({ onImported }: { onImported: () => void }) {
   const [open, setOpen] = useState(false);
+  const [reading, setReading] = useState(false);
+  const [error, setError] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  const reader = useRef<FileReader>();
+  useEffect(() => () => reader.current?.abort(), []);
 
-  const handleExport = () => {
+  function changeOpen(next: boolean) {
+    if (!next) reader.current?.abort();
+    setOpen(next);
+    setError("");
+    setReading(false);
+  }
+
+  function exportFile() {
     try {
-      const json = exportRecipesJSON();
-      const blob = new Blob([json], { type: "application/json" });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `bread-planner-recipes-${new Date().toISOString().slice(0, 10)}.json`;
-      a.click();
-      URL.revokeObjectURL(url);
-      toast.success("Recipes exported!");
+      downloadJSON(exportRecipesJSON(), "bread-planner-recipes");
+      toast.success("Recipes exported.");
+      setOpen(false);
     } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Recipes could not be exported");
+      setError(error instanceof Error ? error.message : "Recipes could not be exported.");
     }
-  };
+  }
 
-  const handleImport = (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
+  function importFile(event: React.ChangeEvent<HTMLInputElement>) {
+    const file = event.target.files?.[0];
     if (!file) return;
-    const reader = new FileReader();
-    reader.onload = () => {
+    event.target.value = "";
+    setError("");
+    setReading(true);
+    const task = new FileReader();
+    reader.current = task;
+    task.onerror = () => {
+      setReading(false);
+      setError("Couldn’t read this file. Choose a readable JSON backup.");
+    };
+    task.onload = () => {
+      setReading(false);
       try {
-        const { added, skipped } = importRecipesFromJSON(typeof reader.result === "string" ? reader.result : "");
-        toast.success(`Imported ${added} recipe${added !== 1 ? "s" : ""}${skipped ? ` (${skipped} skipped)` : ""}`);
+        const { added, skipped } = importRecipesFromJSON(String(task.result));
+        if (!added) {
+          setError(skipped ? "Nothing added. All recipes were duplicates or missing required information." : "This backup is empty.");
+          return;
+        }
+        toast.success(`Imported ${countLabel(added, "recipe")}${skipped ? ` (${skipped} skipped)` : ""}`);
         onImported();
         setOpen(false);
       } catch (error) {
-        toast.error(error instanceof RecipeStorageError ? error.message : "Invalid JSON file — please check the format");
+        setError(error instanceof RecipeStorageError ? error.message
+          : error instanceof DOMException ? "Couldn’t save this backup. Check your browser’s storage access and available space."
+          : "Choose a valid JSON backup exported from Dough Planner Plus.");
       }
     };
-    reader.readAsText(file);
-    if (fileRef.current) fileRef.current.value = "";
-  };
+    task.readAsText(file);
+  }
 
   return (
-    <Dialog open={open} onOpenChange={setOpen}>
+    <Dialog open={open} onOpenChange={changeOpen}>
       <DialogTrigger asChild>
-        <Button variant="outline" size="sm" className="border-brass/20 hover:border-brass/50 hover:bg-brass/5 hover:text-foreground transition-base">
-          <Download className="mr-1 h-4 w-4" />
-          Backup
+        <Button variant="ghost" size="sm" className="h-10 w-10 p-0 text-muted-foreground sm:w-auto sm:px-3" aria-label="Backup" title="Backup and restore">
+          <HardDriveDownload /><span className="hidden sm:inline">Backup</span>
         </Button>
       </DialogTrigger>
-      <DialogContent className="border-brass/20 glass-heavy max-w-sm">
+      <DialogContent className="max-w-sm">
         <DialogHeader>
-          <DialogTitle className="text-gradient-brass">Backup & Restore</DialogTitle>
-          <DialogDescription>
-            Export your recipes as a JSON file, or import from a backup.
-          </DialogDescription>
+          <DialogTitle>Backup and restore</DialogTitle>
+          <DialogDescription>Keep a copy of your recipes, bake logs and photos as a JSON file.</DialogDescription>
         </DialogHeader>
-        <div className="flex flex-col gap-3 pt-2">
-          <Button variant="brass" onClick={handleExport} className="w-full">
-            <Download className="mr-2 h-4 w-4" />
-            Export All Recipes
+        <Button onClick={exportFile} disabled={reading}><Download /> Export all recipes</Button>
+        <div className="space-y-3 border-t pt-4">
+          <p className="text-sm text-muted-foreground">Restoring adds missing recipes and updates untouched starter recipes. Your edits and logs stay as they are.</p>
+          <Button variant="outline" className="w-full" disabled={reading} onClick={() => fileRef.current?.click()}>
+            <Upload /> {reading ? "Reading backup…" : "Import from JSON"}
           </Button>
-          <div className="relative">
-            <Button variant="ghost-neon" className="w-full" onClick={() => fileRef.current?.click()}>
-              <Upload className="mr-2 h-4 w-4" />
-              Import from JSON
-            </Button>
-            <input
-              ref={fileRef}
-              type="file"
-              accept=".json,application/json"
-              className="hidden"
-              onChange={handleImport}
-            />
-          </div>
-          <p className="text-xs text-muted-foreground text-center font-mono-tech">
-            Duplicate recipes (same ID) are skipped on import.
-          </p>
+          <input ref={fileRef} type="file" accept=".json,application/json" hidden onChange={importFile} aria-label="Backup file" />
         </div>
+        {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
       </DialogContent>
     </Dialog>
   );

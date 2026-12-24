@@ -1,46 +1,32 @@
 # Dough Planner Plus
 
-Dough Planner Plus is a local-first baking planner for bread recipes.
+Keep bread recipes in your browser and work backward from the time you want a loaf ready. Each recipe brings the ingredients, baking schedule and bake log together.
 
-It covers the full path from rough recipe intake to a structured baking workflow:
+![Recipe library with three illustrated bread recipes](docs/screenshots/recipe-library.png)
 
-- store and search recipes locally
-- edit ingredients and timed baking steps
-- import recipes from pasted text or URLs
-- review and refine imported drafts before saving
-- generate a backward-planned timetable from a target ready time
+## Plan a bake
 
-## Features
+1. Open a starter recipe, add an example, create a recipe or import one. The editor keeps unfinished work in the current tab.
+2. Choose a batch size from 0.5× to 3×. Baker’s percentages use the combined flour weight. Estimated hydration uses measured water and milk and excludes starter. If a flour weight is missing, the app leaves the estimate out.
+3. Choose a ready date and time or select **Plan from now**. Day headings mark overnight steps. Print the scaled recipe and schedule together.
+4. Start individual timers or tap the step numbers to mark work complete. If you haven’t picked a ready time, the first timer you start sets that step’s start time. Active timers stay accessible as you browse. Keep the app open for alerts. The browser may suspend background tabs, and a closed app cannot promise a notification. When you return, timers use the actual elapsed time.
+5. Record a bake with notes, ratings and up to four photos. The water temperature and batch cost calculators are under the ingredients.
 
-- recipe library with search and quick actions
-- recipe editor for ingredients, baker's percentages, tags, and timed steps
-- backward-planned baking timetable based on the target ready date and time
-- recipe import with two input modes: pasted text and recipe URLs
-- AI-assisted structured extraction using the OpenAI Responses API through the Vercel AI SDK
-- JSON-LD recipe extraction for sites that publish `schema.org/Recipe` data
-- quick local parse fallback for offline-friendly or failure-tolerant text import
-- editable import preview for recipe name, description, tags, ingredients, and steps
-- local-first persistence in browser `localStorage`
-- responsive React UI built with shadcn/ui and Tailwind CSS
-- installable PWA support
+Press `/` to focus search, use the left and right arrows to browse matching recipes, and press `Ctrl+S` or `⌘S` to save a recipe. Drag steps, move them from their action menus or press Space on a step handle and use the arrow keys. Press Space again to drop it. Removing a step or ingredient offers a short window to undo.
+
+## Change a recipe image
+
+Select the image beside the recipe title or next to **Recipe details** in the editor. Choose an illustration, select a photo from the bake log, or use **Upload photo** to open an image from your device. Zoom, drag, tap or use the arrow keys to frame it. **Save image** updates the recipe and library together. In the editor, choose **Use image** and then **Save recipe**.
+
+The browser saves a compact widescreen crop. Keep the original file if you want to frame it differently later. A cover made from a bake photo survives deleting its log entry. **Restore default** brings back the illustration selected from the recipe name and tags. If you replace an image accidentally, use **Undo** in the confirmation on the recipe page.
+
+For a new illustration or photograph, select **Generate with AI**, choose a style and confirm with **Generate image**. Only this last step sends the recipe name, up to 12 ingredient names and the style to the server for [OpenAI image generation](https://developers.openai.com/api/docs/guides/image-generation). API charges may apply. Photos, quantities, notes and bake logs stay on your device. Expand **Generation prompt** in the preview to see the exact request. To see it again after saving, open **Adjust current image**.
 
 ## Screenshots
 
-### Recipe library
+[Image chooser](docs/screenshots/recipe-image.png) · [Recipe editor](docs/screenshots/recipe-editor.png) · [Recipe import](docs/screenshots/recipe-import.png) · [Bread illustration source and prompt](docs/bread-illustrations.md)
 
-![Recipe library](docs/screenshots/recipe-library-2026-03-08T18-52-57-673Z.png)
-
-### Recipe editor
-
-![Recipe editor](docs/screenshots/recipe-editor-2026-03-08T18-53-07-173Z.png)
-
-### Baking timetable
-
-![Baking timetable](docs/screenshots/baking-timetable-2026-03-08T18-53-18-845Z.png)
-
-### Recipe import
-
-![Recipe import](docs/screenshots/recipe-import-2026-03-08T18-53-46-995Z.png)
+![A scaled recipe and overnight baking timetable](docs/screenshots/baking-timetable.png)
 
 ## Tech stack
 
@@ -50,7 +36,6 @@ It covers the full path from rough recipe intake to a structured baking workflow
 - Tailwind CSS
 - shadcn/ui
 - React Router
-- TanStack Query
 - Vercel AI SDK (`ai`, `@ai-sdk/openai`)
 - Zod
 - Vitest
@@ -59,7 +44,7 @@ It covers the full path from rough recipe intake to a structured baking workflow
 
 - Node.js 22.12 or later on an LTS release
 - npm
-- An OpenAI API key if you want to use AI import
+- An OpenAI API key for optional AI import and image generation
 
 ## Installation
 
@@ -70,7 +55,7 @@ npm install
 cp .env.example .env
 ```
 
-Run `npm run dev` and open [localhost:8080](http://localhost:8080). To enable AI import, set `OPENAI_API_KEY` in `.env`.
+Run `npm run dev` and open [localhost:8080](http://localhost:8080). To use the AI features locally, set `OPENAI_API_KEY` in `.env` and restart the server.
 
 ## Commands
 
@@ -78,7 +63,7 @@ Run `npm run dev` and open [localhost:8080](http://localhost:8080). To enable AI
 npm run dev
 ```
 
-Starts the Vite development server on port `8080` by default. The `/api/recipe-import` endpoint is served in development through a Vite middleware plugin.
+Starts the Vite development server on port `8080` by default. Vite serves both `/api/recipe-import` and `/api/recipe-image` in development.
 
 ```sh
 npm run build
@@ -123,22 +108,23 @@ The repository includes [.env.example](.env.example):
 ```env
 OPENAI_API_KEY=
 OPENAI_RECIPE_IMPORT_MODEL=gpt-6.1-terra
+OPENAI_RECIPE_IMAGE_MODEL=gpt-image-2.5-flare
+# ENABLE_RECIPE_IMAGES=true
 ```
 
-The server reads `OPENAI_API_KEY` for AI import. Quick Parse and URL imports that find usable JSON-LD work without a key. `OPENAI_RECIPE_IMPORT_MODEL` is optional and defaults to `gpt-6.1-terra`.
+Keep `OPENAI_API_KEY` on the server. Both model names are optional overrides. Quick Parse, local photos, built-in illustrations and URL imports that find usable JSON-LD work without a key.
+
+With an API key, the Vite development server enables generation on loopback by default. Set `ENABLE_RECIPE_IMAGES=false` to turn it off. Hosted deployments require explicit opt-in as described under [Deployment notes](#deployment-notes). `GET /api/recipe-image` checks the local configuration without contacting the provider. Only a confirmed `POST` starts generation.
 
 ## Import flow
 
-Recipe import is available at `/import` and supports two modes:
+Open **Import** and choose **Paste text** or **Import URL**. Quick Parse runs in the browser, including offline. It works best with an ingredient list followed by numbered steps. The example on the page shows the format. Quick Parse handles fractions, quantities before or after an ingredient name, and combined times such as `1h30m`.
 
-- `Text`: paste recipe text and choose `Import with AI` or `Quick Parse`
-- `URL`: provide a recipe page URL and import it through the server route
+Check any warnings before saving. For “Bake for 25–30 minutes” the timer starts at 25 minutes. For a step with several separate times, Quick Parse uses the first duration and keeps the full instruction so you can split it into steps. The editor flags ambiguous amounts such as `1,000`. Ingredient ranges stay as written and are marked **Unscaled** when the batch size changes.
 
-The server import contract is:
+Import with AI sends the pasted text to the server for extraction with OpenAI. URL import fetches the public page on the server and checks its structured recipe data first. When needed, the page text may be sent to OpenAI. Check the editable draft, then save to open the recipe.
 
-`POST /api/recipe-import`
-
-Request body:
+The server accepts `POST /api/recipe-import` with either of these request bodies.
 
 ```json
 { "mode": "text", "text": "Simple Flatbread\n250 g flour\n150 g water\n5 g salt\nMix the ingredients. Rest for 30 minutes, then roll out and cook in a hot pan." }
@@ -150,13 +136,14 @@ or
 { "mode": "url", "url": "https://www.kingarthurbaking.com/recipes/the-easiest-loaf-of-bread-youll-ever-bake-recipe" }
 ```
 
-Response body:
+A successful response includes the draft, its source and any review warnings.
 
 ```json
 {
   "recipe": {
     "name": "Pan Bread",
     "description": "",
+    "notes": "",
     "tags": ["Flatbread"],
     "ingredients": [{ "name": "Flour", "amount": "500", "unit": "g" }],
     "steps": [{ "name": "Bake", "durationMinutes": 25, "instructions": "Bake until golden." }],
@@ -167,7 +154,7 @@ Response body:
 }
 ```
 
-Import precedence:
+The server follows this sequence.
 
 1. validate the request
 2. for URL imports, fetch the recipe page server-side
@@ -202,20 +189,19 @@ If you want different parsing behavior, update the prompt first, then adjust the
 
 ## Data model and storage
 
-Recipes are stored in browser `localStorage` under the `bread-planner-recipes` key.
+Each browser profile and site origin has its own library in `localStorage` under `bread-planner-recipes`. No account or recipe database is required. Clearing site data removes the library. Private windows may clear data when they close.
 
-That means:
+Use **Backup → Export all recipes** before switching browsers or devices. The JSON file includes recipes, selected images, saved generation prompts, bake logs and photos. **Import from JSON** adds missing recipes. It can restore an edited starter over the original untouched starter on a fresh device. Existing edits and logs are preserved. Duplicate and malformed records are skipped.
 
-- saved recipes stay on the device unless exported manually
-- no backend database is required for recipe storage
-- clearing browser storage removes saved recipes
+Batch sizes, ready times, active timers, ingredient prices and preferences are local to the device and stay out of the backup. Recipe, import and bake-log drafts use `sessionStorage` in the current tab. Save important work before closing the tab.
 
-The AI import pipeline uses a small server boundary for URL fetching and OpenAI calls, while the saved recipe library remains local-first.
+After the service worker caches a built app, you can reopen recipes offline, crop photos, choose illustrations, change a plan, run timers and use Quick Parse. Run `npm run build` followed by `npm run preview` to test this locally. The static preview does not serve the API routes.
 
 ## Project structure
 
 ```text
 api/
+  recipe-image.ts           Image generation handler for development and hosted use
   recipe-import.ts          Production server entrypoint for recipe import
 server/
   lib/                      Server-side import pipeline helpers
@@ -235,18 +221,13 @@ docs/
 
 ## Deployment notes
 
-Development uses the Vite middleware plugin in [server/vite-recipe-import-plugin.ts](server/vite-recipe-import-plugin.ts) to expose `/api/recipe-import`.
+Serve [api/recipe-import.ts](api/recipe-import.ts) and [api/recipe-image.ts](api/recipe-image.ts) on a Node runtime alongside the client. Keep credentials in the server environment.
 
-Production expects a runtime that can serve [api/recipe-import.ts](api/recipe-import.ts) as an HTTP endpoint and provide `OPENAI_API_KEY` in the server environment.
+The hosted image endpoint is off by default. Protect access and configure spending limits before setting `ENABLE_RECIPE_IMAGES=true`. The handler allows one concurrent generation and up to six starts per minute **per process**. Multiple server instances have independent limits. Cancellation stops waiting and requests an upstream abort. A request already in progress may still incur charges.
 
 ## Testing
 
-The repository includes targeted tests for:
-
-- quick parse behavior
-- import normalization
-- JSON-LD recipe extraction
-- general test setup
+The suite covers recipe storage and recovery, library navigation, recipe editing, ingredient calculations, schedules, timers, bake logs, photos, image generation and import. Image tests use a simulated provider.
 
 Run all tests with `npm run test`.
 
@@ -264,7 +245,7 @@ Dough Planner Plus is a focused bread-planning application:
 - no backend recipe database
 - no cloud sync
 
-The primary workflow is local recipe planning, with a server-side import boundary for AI-assisted recipe structuring.
+The primary workflow is local recipe planning. URL imports and optional AI features run on the server.
 
 ## Support
 

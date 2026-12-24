@@ -14,6 +14,7 @@ export default {
       },
     },
     extend: {
+      fontFamily: { serif: ['"Newsreader Variable"', 'Georgia', 'serif'] },
       colors: {
         border: "hsl(var(--border))",
         input: "hsl(var(--input))",
@@ -70,12 +71,6 @@ export default {
           DEFAULT: "hsl(var(--info))",
           foreground: "hsl(var(--info-foreground))",
         },
-        neon: "hsl(var(--neon))",
-        "neon-cyan": "hsl(var(--neon-cyan))",
-        brass: "hsl(var(--brass))",
-        copper: "hsl(var(--copper))",
-        ember: "hsl(var(--ember))",
-        "violet-glow": "hsl(var(--violet-glow))",
       },
       borderRadius: {
         lg: "var(--radius)",

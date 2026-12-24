@@ -1,436 +1,205 @@
-import { useParams, Link, useNavigate } from "react-router-dom";
-import { ArrowLeft, Edit, Printer, Clock, Scale, Copy, Trash2 } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
-import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
-import { getRecipe, getRecipes, duplicateRecipe, deleteRecipe } from "@/lib/storage";
-import { AlertDialog, AlertDialogAction, AlertDialogCancel, AlertDialogContent, AlertDialogDescription, AlertDialogFooter, AlertDialogHeader, AlertDialogTitle, AlertDialogTrigger } from "@/components/ui/alert-dialog";
-import { useEffect, useState, useMemo } from "react";
-import { Recipe } from "@/types/recipe";
-import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
-import { ThemeToggle } from "@/components/ThemeToggle";
+import { useEffect, useMemo, useRef, useState } from "react";
+import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
+import { ArrowLeft, ChevronDown, Clock3, Coins, Pencil, Printer, Thermometer } from "lucide-react";
+import { toast } from "sonner";
+import { useLibraryPath } from "@/hooks/use-library-path";
+import { AppHeader } from "@/components/AppHeader";
+import { BakingSchedule } from "@/components/BakingSchedule";
 import { BakeLog } from "@/components/BakeLog";
 import { HydrationBadge } from "@/components/HydrationBadge";
-import { DDTCalculator } from "@/components/DDTCalculator";
 import { BatchCost } from "@/components/BatchCost";
+import { RecipeImage } from "@/components/RecipeImage";
+import { DDTCalculator } from "@/components/DDTCalculator";
 import MarkdownContent from "@/components/MarkdownContent";
-import { TooltipProvider } from "@/components/ui/tooltip";
-import { toast } from "sonner";
-import { defaultReadyTime } from "@/lib/ready-time";
+import { RecipeMenu } from "@/components/RecipeMenu";
+import { Button } from "@/components/ui/button";
+import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
+import { planKey, readPlan, scales, type BakePlan } from "@/lib/bake-plan";
+import { displayAmount, doughRatios } from "@/lib/quantities";
+import { countLabel, formatDuration, libraryRecipes, totalMinutes } from "@/lib/recipe";
+import { useRecipes } from "@/hooks/use-recipes";
+import { cn, revealField } from "@/lib/utils";
+import { saveRecipeCover } from "@/lib/storage";
+import type { Recipe, RecipeCover } from "@/types/recipe";
 
-const FLOUR_KEYWORDS = ["flour", "mehl", "farine", "harina"];
-
-const RecipeDetail = () => {
+export default function RecipeDetail({ scheduleFirst = false }: { scheduleFirst?: boolean }) {
   const { id } = useParams();
   const navigate = useNavigate();
-  const [recipe, setRecipe] = useState<Recipe | null>(null);
-  const [initialReady] = useState(defaultReadyTime);
-  const [readyTime, setReadyTime] = useState(initialReady.time);
-  const [readyDate, setReadyDate] = useState(initialReady.date);
-  const [scale, setScale] = useState(1);
+  const library = useLibraryPath();
+  const { recipes, refresh } = useRecipes();
+  const recipe = recipes.find(current => current.id === id);
+  const matches = useMemo(() => libraryRecipes(recipes, new URLSearchParams(library.slice(1))), [recipes, library]);
+  const index = matches.findIndex(current => current.id === id);
+
+  useKeyboardShortcuts(useMemo(() => {
+    function open(next?: Recipe) {
+      if (next && index >= 0) navigate(`/${scheduleFirst ? "timetable" : "view"}/${next.id}`, { state: { library } });
+    }
+    return [
+      { key: "p", ctrl: true, handler: () => window.print() },
+      { key: "ArrowLeft", handler: () => open(matches[index - 1]) },
+      { key: "ArrowRight", handler: () => open(matches[index + 1]) },
+    ];
+  }, [matches, navigate, library, index, scheduleFirst]));
+
+  if (!recipe) return <Navigate to={library} replace />;
+  return <RecipePage key={id} recipe={recipe} scheduleFirst={scheduleFirst} refresh={refresh} />;
+}
+
+function RecipePage({ recipe, scheduleFirst, refresh }: { recipe: Recipe; scheduleFirst: boolean; refresh: () => void }) {
+  const library = useLibraryPath();
+  const [plan, setPlan] = useState(() => readPlan(recipe.id));
+  const { scale } = plan;
+  const { percentage, hydration, totalFlour } = useMemo(() => doughRatios(recipe.ingredients), [recipe.ingredients]);
+  const showPercentages = totalFlour !== null && (!!totalFlour || recipe.ingredients.some(item => item.percentage?.trim()));
+  const notes = recipe.notes.replace(/^\s*#{1,6}\s+notes\s*(?:\n|$)/i, "").trim();
+  const editPath = `/recipe/${recipe.id}`;
+  const imageNotice = useRef<string | number>();
+
+  useEffect(() => () => {
+    if (imageNotice.current !== undefined) toast.dismiss(imageNotice.current);
+  }, []);
+
+  function changeImage(cover: RecipeCover | undefined, previous: RecipeCover | undefined) {
+    saveRecipeCover(recipe.id, previous, cover);
+    refresh();
+    imageNotice.current = toast.success(cover ? "Recipe image updated." : "Default image restored.", {
+      id: "recipe-image",
+      duration: 8000,
+      action: {
+        label: "Undo",
+        onClick() {
+          try {
+            saveRecipeCover(recipe.id, cover, previous);
+            refresh();
+          } catch {
+            toast.error("Couldn’t undo the change. The latest saved image is still in place.");
+          }
+        },
+      },
+    });
+  }
 
   useEffect(() => {
-    if (id) {
-      const r = getRecipe(id);
-      if (r) {
-        setRecipe(r);
-        document.title = r.name;
-        return () => { document.title = "Bread Scheduler"; };
-      } else {
-        navigate("/");
-      }
+    function sync(event: StorageEvent) {
+      if (event.key === planKey(recipe.id) || event.key === null) setPlan(readPlan(recipe.id));
     }
-  }, [id, navigate]);
+    window.addEventListener("storage", sync);
+    return () => window.removeEventListener("storage", sync);
+  }, [recipe.id]);
 
-  const timeline = useMemo(() => {
-    if (!recipe || !recipe.steps.length) return [];
-    const ready = new Date(`${readyDate}T${readyTime}`);
-    const entries: { step: typeof recipe.steps[0]; startTime: Date; endTime: Date }[] = [];
-    let cursor = new Date(ready);
-    for (let i = recipe.steps.length - 1; i >= 0; i--) {
-      const step = recipe.steps[i];
-      const endTime = new Date(cursor);
-      cursor = new Date(cursor.getTime() - step.durationMinutes * 60 * 1000);
-      const startTime = new Date(cursor);
-      entries.unshift({ step, startTime, endTime });
-    }
-    return entries;
-  }, [recipe, readyTime, readyDate]);
-
-  // Baker's percentages
-  const bakersPercentages = useMemo(() => {
-    if (!recipe) return new Map<string, string>();
-    const flourIngs = recipe.ingredients.filter((ing) =>
-      FLOUR_KEYWORDS.some((kw) => ing.name.toLowerCase().includes(kw))
-    );
-    const totalFlour = flourIngs.reduce((sum, ing) => {
-      const a = parseFloat(ing.amount);
-      return sum + (isNaN(a) ? 0 : a);
-    }, 0);
-    if (totalFlour <= 0) return new Map<string, string>();
-    const map = new Map<string, string>();
-    recipe.ingredients.forEach((ing) => {
-      const a = parseFloat(ing.amount);
-      if (!isNaN(a) && a > 0) {
-        map.set(ing.id, ((a / totalFlour) * 100).toFixed(1));
-      }
-    });
-    return map;
-  }, [recipe]);
-
-  const formatTime = (d: Date) =>
-    d.toLocaleTimeString([], { hour: "2-digit", minute: "2-digit" });
-
-  const formatDuration = (mins: number) => {
-    if (mins < 60) return `${mins} min`;
-    const h = Math.floor(mins / 60);
-    const m = mins % 60;
-    return m > 0 ? `${h}h ${m}m` : `${h}h`;
-  };
-
-  const handlePrint = () => window.print();
-
-  const handleDuplicate = () => {
-    if (!recipe) return;
+  function updatePlan(changes: Partial<BakePlan>) {
+    const next = { ...readPlan(recipe.id), ...changes };
+    setPlan(next);
     try {
-      const dup = duplicateRecipe(recipe.id);
-      if (dup) {
-        toast.success(`Duplicated as "${dup.name}"`);
-        navigate(`/recipe/${dup.id}`);
-      }
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update recipe storage.");
+      localStorage.setItem(planKey(recipe.id), JSON.stringify(next));
+    } catch {
+      toast.error("Changes to this baking plan couldn’t be saved on this device.");
     }
-  };
-
-  const handleDelete = () => {
-    if (!recipe) return;
-    try {
-      deleteRecipe(recipe.id);
-      toast.success("Recipe deleted");
-      navigate("/");
-    } catch (error) {
-      toast.error(error instanceof Error ? error.message : "Could not update recipe storage.");
-    }
-  };
-
-  // Arrow key navigation between recipes
-  useKeyboardShortcuts(useMemo(() => {
-    const allRecipes = getRecipes();
-    const currentIndex = allRecipes.findIndex((r) => r.id === id);
-    return [
-      { key: "p", ctrl: true, handler: () => handlePrint() },
-      {
-        key: "ArrowLeft",
-        handler: () => {
-          if (currentIndex > 0) navigate(`/view/${allRecipes[currentIndex - 1].id}`);
-        },
-      },
-      {
-        key: "ArrowRight",
-        handler: () => {
-          if (currentIndex < allRecipes.length - 1) navigate(`/view/${allRecipes[currentIndex + 1].id}`);
-        },
-      },
-    ];
-  }, [id, navigate]));
-
-  const totalTime = recipe?.steps.reduce((sum, s) => sum + s.durationMinutes, 0) || 0;
-  const hours = Math.floor(totalTime / 60);
-  const mins = totalTime % 60;
-
-  if (!recipe) {
-    return (
-      <div className="min-h-screen aurora-bg flex items-center justify-center">
-        <p className="text-muted-foreground">Loading...</p>
-      </div>
-    );
   }
 
   return (
-    <div className="min-h-screen aurora-bg steampunk-bg relative overflow-hidden print:!bg-[white] print:!text-[black]">
-      <header className="relative border-b border-brass/20 glass-heavy print:bg-[white] print:border-[#ddd]">
-        <div className="absolute inset-x-0 bottom-0 divider-glow print:hidden" />
-        <div className="container mx-auto flex items-center gap-3 px-4 py-4 sm:py-6 flex-wrap">
-          <Button asChild variant="ghost" size="icon" className="hover:bg-brass/10 hover:text-foreground print:hidden">
-            <Link to="/">
-              <ArrowLeft className="h-5 w-5" />
-            </Link>
-          </Button>
-          <div className="flex-1 min-w-0">
-            <h1 className="text-xl sm:text-2xl font-bold text-gradient-brass print:text-[black] print:bg-none print:[-webkit-text-fill-color:black] truncate">
-              {recipe.name}
-            </h1>
-            {recipe.description && (
-              <p className="mt-1 text-sm text-muted-foreground print:text-[#666] line-clamp-2">{recipe.description}</p>
-            )}
-          </div>
-          <div className="flex items-center gap-2 print:hidden flex-wrap">
-            <ThemeToggle />
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-brass/30 hover:border-brass/60 hover:bg-brass/10 hover:text-foreground transition-base"
-              onClick={handleDuplicate}
-            >
-              <Copy className="mr-1.5 h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Duplicate</span>
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              className="border-brass/30 hover:border-brass/60 hover:bg-brass/10 hover:text-foreground transition-base"
-              onClick={handlePrint}
-            >
-              <Printer className="mr-1.5 h-3.5 w-3.5" />
-              <span className="hidden sm:inline">Print</span>
-            </Button>
-            <Button asChild variant="brass" size="sm">
-              <Link to={`/recipe/${id}`}>
-                <Edit className="mr-1.5 h-3.5 w-3.5" />
-                <span className="hidden sm:inline">Edit</span>
-              </Link>
-            </Button>
-            <AlertDialog>
-              <AlertDialogTrigger asChild>
-                <Button
-                  variant="outline"
-                  size="sm"
-                  className="border-destructive/30 text-red-700 hover:bg-destructive/10 hover:border-destructive/60 hover:text-red-800 dark:text-red-400 dark:hover:text-red-300 transition-base"
-                >
-                  <Trash2 className="mr-1.5 h-3.5 w-3.5" />
-                  <span className="hidden sm:inline">Delete</span>
-                </Button>
-              </AlertDialogTrigger>
-              <AlertDialogContent className="border-brass/20 glass-heavy">
-                <AlertDialogHeader>
-                  <AlertDialogTitle className="text-gradient-brass">Delete "{recipe.name}"?</AlertDialogTitle>
-                  <AlertDialogDescription>
-                    This action cannot be undone. This recipe and all its data will be permanently removed.
-                  </AlertDialogDescription>
-                </AlertDialogHeader>
-                <AlertDialogFooter>
-                  <AlertDialogCancel className="border-brass/20">Cancel</AlertDialogCancel>
-                  <AlertDialogAction
-                    onClick={handleDelete}
-                    className="bg-destructive text-destructive-foreground hover:bg-destructive/90"
-                  >
-                    Delete
-                  </AlertDialogAction>
-                </AlertDialogFooter>
-              </AlertDialogContent>
-            </AlertDialog>
+    <>
+      <AppHeader title={recipe.name}>
+        <Button size="sm" variant="ghost" title="Print recipe" aria-label="Print" className="hidden sm:inline-flex h-10 w-10 p-0 sm:w-auto sm:px-3" onClick={() => window.print()}>
+          <Printer /><span className="hidden sm:inline">Print</span>
+        </Button>
+        <Button size="sm" variant="ghost" asChild className="h-10 w-10 p-0 sm:w-auto sm:px-3">
+          <Link to={editPath} state={{ library }} title="Edit recipe" aria-label="Edit"><Pencil /><span className="hidden sm:inline">Edit</span></Link>
+        </Button>
+        <RecipeMenu recipe={recipe} library={library} />
+      </AppHeader>
+      <main id="main" tabIndex={-1} className="page sm:pt-7" onClick={revealField}>
+        <Link to={library} className="mb-3 inline-flex min-h-8 items-center gap-2 text-sm font-medium text-muted-foreground hover:text-primary print:hidden">
+          <ArrowLeft size={16} /> My recipes
+        </Link>
+        <div className="mb-5 grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-3 sm:mb-8 sm:gap-x-10 print:mb-4 print:block">
+          <h1>{recipe.name}</h1>
+          <RecipeImage recipe={recipe} onChange={changeImage} />
+          <div className="col-span-2 min-w-0 sm:col-span-1">
+            {recipe.description && <p className="mt-1.5 max-w-3xl whitespace-pre-line text-pretty leading-relaxed text-muted-foreground print:mt-0 print:text-sm">{recipe.description}</p>}
+            <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm font-medium print:mt-1">
+              <span className="inline-flex items-center gap-1.5"><Clock3 size={16} />{totalMinutes(recipe) ? formatDuration(totalMinutes(recipe)) : "Untimed"}</span>
+              <span>{countLabel(recipe.ingredients.length, "ingredient")}</span>
+              <span>{countLabel(recipe.steps.length, "step")}</span>
+              {hydration && <><HydrationBadge value={hydration} /><span className="hidden print:inline">{hydration}% hydration</span></>}
+            </div>
           </div>
         </div>
-      </header>
-
-      <main className="container mx-auto max-w-2xl space-y-6 px-4 py-6 sm:py-8 relative z-10">
-        {/* Summary */}
-        <TooltipProvider>
-          <div className="flex items-center gap-3 sm:gap-4 text-sm text-muted-foreground font-mono-tech print:text-[#666] flex-wrap">
-            <div className="flex items-center gap-1">
-              <Clock className="h-4 w-4" />
-              <span>Total: {hours > 0 && `${hours}h `}{mins}min</span>
+        <nav className="recipe-jumps top-0 z-20 -mx-4 mb-5 flex flex-wrap justify-between gap-x-1 sm:justify-start sm:gap-x-5 border-y bg-background px-4 py-1 text-sm font-medium [@media(min-height:32rem)]:sticky sm:-mx-7 sm:px-7 lg:hidden print:hidden" aria-label="Jump to">
+          <Link className="inline-link min-h-10" to="#ingredients" state={{ library }} replace>Ingredients</Link>
+          <Link className="inline-link min-h-10" to="#schedule" state={{ library }} replace>Schedule</Link>
+          <Link className="inline-link min-h-10" to="#bake-log" state={{ library }} replace>Bake log</Link>
+        </nav>
+        <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)] lg:gap-7 print:block">
+          <div className={cn("min-w-0 space-y-5 print:mb-4 print:space-y-3", scheduleFirst && "order-last lg:order-none")}>
+            <section className="panel scroll-mt-5 [container-type:inline-size]" id="ingredients" tabIndex={-1} aria-labelledby="ingredients-heading">
+              <div className="section-head">
+                <h2 id="ingredients-heading">Ingredients</h2>
+                {recipe.ingredients.length > 0 && (
+                  <div className="grid w-[12.5rem] max-w-full grid-cols-5 items-center rounded-md bg-muted p-1 print:hidden" role="group" aria-label="Batch size">
+                    {scales.map(value => (
+                      <button key={value} aria-pressed={scale === value} onClick={() => updatePlan({ scale: value })}
+                        className="min-h-9 whitespace-nowrap rounded-[7px] text-sm font-medium tabular-nums text-muted-foreground hover:text-foreground aria-pressed:bg-card aria-pressed:text-primary aria-pressed:shadow-sm">
+                        {value}×
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+              {scale !== 1 && <p className="hidden print:block">Scaled: {scale}×</p>}
+              {recipe.ingredients.length ? (
+                <>
+                  <div className="ingredient-heading mt-5 flex gap-2 border-b pb-2 text-xs font-medium text-muted-foreground print:mt-1">
+                    <span>Ingredient</span>
+                    <div className="ml-auto flex gap-2 text-right"><span>Amount</span>{showPercentages && <span className="w-16">Baker’s %</span>}</div>
+                  </div>
+                  <ul className="divide-y" aria-label="Ingredients">
+                    {recipe.ingredients.map(ingredient => {
+                      const amount = displayAmount(ingredient, scale);
+                      const pct = ingredient.percentage?.trim().replace(/%$/, "") || percentage(ingredient);
+                      return (
+                        <li key={ingredient.id} className="flex items-baseline gap-2 py-3 text-[15px] tabular-nums print:py-0.5 print:text-xs">
+                          <span className="flex-1">{ingredient.name}</span>
+                          <span className="max-w-[46%] text-right font-semibold">
+                            {amount.unscaled ? <><span>{amount.label}</span><small className="block font-medium text-warning">Unscaled</small></> : amount.label || "—"}
+                          </span>
+                          {showPercentages && <span className="w-16 text-right text-sm text-muted-foreground print:text-xs">{pct ? `${pct}%` : "—"}</span>}
+                        </li>
+                      );
+                    })}
+                  </ul>
+                </>
+              ) : <Link to={`${editPath}#ingredient-0-name`} state={{ library }} className="inline-link mt-3 min-h-9">Add ingredients →</Link>}
+              {totalFlour === null && <p className="mt-3 text-sm text-muted-foreground print:hidden">
+                Add a weight for each flour to see baker’s percentages.
+              </p>}
+            </section>
+            {notes && (
+              <section className="panel">
+                <h2 className="mb-3 text-[1.625rem] print:mb-1">Notes</h2>
+                <MarkdownContent content={notes} className="recipe-notes text-sm leading-relaxed text-muted-foreground print:text-xs" />
+              </section>
+            )}
+            <div className="divide-y rounded-lg border bg-card px-5 sm:px-6 print:hidden">
+              <details className="disclosure">
+                <summary><Thermometer size={18} className="text-primary" /> Water temperature <ChevronDown size={16} className="ml-auto" /></summary>
+                <DDTCalculator ingredients={recipe.ingredients} />
+              </details>
+              {recipe.ingredients.length > 0 && (
+                <details className="disclosure">
+                  <summary><Coins size={18} className="text-primary" /> Batch cost <ChevronDown size={16} className="ml-auto" /></summary>
+                  <BatchCost ingredients={recipe.ingredients} scale={scale} recipeId={recipe.id} />
+                </details>
+              )}
             </div>
-            <span className="hidden sm:inline">•</span>
-            <span>{recipe.ingredients.length} ingredients</span>
-            <span className="hidden sm:inline">•</span>
-            <span>{recipe.steps.length} steps</span>
-            <HydrationBadge ingredients={recipe.ingredients} scale={scale} />
           </div>
-        </TooltipProvider>
-
-        {/* Ingredients */}
-        <Card className="card-glow border-brass/15 glass print:bg-[white] print:border-[#ddd] print:shadow-none">
-          <CardHeader className="flex flex-row items-center justify-between flex-wrap gap-2">
-            <CardTitle className="text-base text-gradient-brass print:text-[black] print:bg-none print:[-webkit-text-fill-color:black]">
-              Ingredients
-              {bakersPercentages.size > 0 && (
-                <span className="ml-2 text-xs font-normal text-muted-foreground font-mono-tech">
-                  (baker's %)
-                </span>
-              )}
-            </CardTitle>
-            <div className="flex items-center gap-2 print:hidden">
-              <Scale className="h-4 w-4 text-muted-foreground" />
-              <div className="flex items-center gap-1 flex-wrap">
-                {[0.5, 1, 1.5, 2, 3].map((v) => (
-                  <Button
-                    key={v}
-                    variant={scale === v ? "ghost-neon" : "outline"}
-                    size="sm"
-                    className={
-                      scale === v
-                        ? "h-7 px-2 text-xs bg-neon/20"
-                        : "h-7 px-2 text-xs border-brass/20 hover:border-brass/50 hover:bg-brass/5 transition-base"
-                    }
-                    onClick={() => setScale(v)}
-                  >
-                    {v}×
-                  </Button>
-                ))}
-              </div>
-            </div>
-          </CardHeader>
-          <CardContent>
-            {scale !== 1 && (
-              <p className="hidden print:block text-sm print:text-[#666] mb-2">Scaled: {scale}×</p>
-            )}
-            <ul className="space-y-2">
-              {recipe.ingredients.map((ing) => {
-                const rawAmount = Number(ing.amount);
-                const scaledAmount = scale !== 1 && ing.amount.trim() && Number.isFinite(rawAmount)
-                  ? String(Number((rawAmount * scale).toPrecision(12)))
-                  : ing.amount;
-                const pct = bakersPercentages.get(ing.id);
-
-                return (
-                  <li key={ing.id} className="flex items-baseline gap-2 flex-wrap">
-                    <span className="font-medium text-foreground font-mono-tech print:text-[black]">
-                      {scaledAmount} {ing.unit}
-                    </span>
-                    <span className="text-muted-foreground print:text-[#444]">{ing.name}</span>
-                    {pct && (
-                      <span className="ml-auto text-xs text-neon font-mono-tech print:text-[#666]">
-                        {pct}%
-                      </span>
-                    )}
-                  </li>
-                );
-              })}
-            </ul>
-          </CardContent>
-        </Card>
-
-        {recipe.notes && (
-          <Card className="card-glow border-brass/15 glass print:bg-[white] print:border-[#ddd] print:shadow-none">
-            <CardHeader>
-              <CardTitle className="text-base text-gradient-brass print:text-[black] print:bg-none print:[-webkit-text-fill-color:black]">
-                Notes
-              </CardTitle>
-            </CardHeader>
-            <CardContent>
-              <MarkdownContent
-                content={recipe.notes}
-                className="prose prose-sm max-w-none prose-headings:text-foreground prose-p:text-muted-foreground prose-li:text-muted-foreground prose-strong:text-foreground prose-code:text-foreground dark:prose-invert print:prose-p:text-[#444] print:prose-li:text-[#444] print:prose-headings:text-[black]"
-              />
-            </CardContent>
-          </Card>
-        )}
-
-        {/* Timetable Configuration */}
-        <Card className="card-glow border-brass/15 glass print:bg-[white] print:border-[#ddd] print:shadow-none">
-          <CardHeader>
-            <CardTitle className="text-base text-gradient-brass print:text-[black] print:bg-none print:[-webkit-text-fill-color:black]">
-              Timetable
-            </CardTitle>
-          </CardHeader>
-          <CardContent>
-            <div className="flex flex-wrap items-end gap-3 sm:gap-4 mb-6 print:hidden">
-              <div>
-                <Label className="text-xs text-muted-foreground uppercase tracking-wider font-mono-tech">Ready date</Label>
-                <Input
-                  type="date"
-                  value={readyDate}
-                  onChange={(e) => setReadyDate(e.target.value)}
-                  className="w-40 border-brass/20 bg-background/50 focus-visible:ring-neon/40"
-                />
-              </div>
-              <div>
-                <Label className="text-xs text-muted-foreground uppercase tracking-wider font-mono-tech">Ready time</Label>
-                <Input
-                  type="time"
-                  value={readyTime}
-                  onChange={(e) => setReadyTime(e.target.value)}
-                  className="w-32 border-brass/20 bg-background/50 focus-visible:ring-neon/40"
-                />
-              </div>
-              {timeline.length > 0 && (
-                <p className="text-sm text-muted-foreground">
-                  Start at{" "}
-                  <span className="font-semibold text-gradient-neon">
-                    {formatTime(timeline[0].startTime)}
-                  </span>
-                </p>
-              )}
-            </div>
-
-            <div className="hidden print:block print:mb-4">
-              <p className="text-sm print:text-[#444]">
-                Ready: {readyDate} at {readyTime}
-                {timeline.length > 0 && ` • Start at ${formatTime(timeline[0].startTime)}`}
-              </p>
-            </div>
-
-            {recipe.steps.length > 0 && (
-              <div className="relative space-y-0">
-                <div className="absolute left-[23px] sm:left-[39px] top-4 bottom-4 w-0.5 bg-gradient-to-b from-brass/40 via-neon/30 to-brass/40 print:bg-[#ccc]" />
-
-                {timeline.map(({ step, startTime }) => (
-                  <div key={step.id} className="relative flex gap-2 sm:gap-4 pb-4 group">
-                    <div className="w-[48px] sm:w-[80px] shrink-0 pt-3 text-right">
-                      <span className="text-xs sm:text-sm font-semibold font-mono-tech text-foreground print:text-[black]">
-                        {formatTime(startTime)}
-                      </span>
-                    </div>
-                    <div className="relative z-10 mt-3.5 shrink-0">
-                      <div className="h-3 w-3 rounded-full border-2 border-neon bg-card shadow-[0_0_8px_hsl(157_100%_49%/0.5)] print:border-[#666] print:bg-[white] print:shadow-none" />
-                    </div>
-                    <div className="flex-1 pt-2 min-w-0">
-                      <div className="flex items-center gap-2 flex-wrap">
-                        <h3 className="font-medium text-foreground print:text-[black]">{step.name}</h3>
-                        <span className="text-xs text-brass font-mono-tech print:text-[#666]">
-                          ({formatDuration(step.durationMinutes)})
-                        </span>
-                      </div>
-                      {step.instructions && (
-                        <p className="mt-0.5 text-sm text-muted-foreground print:text-[#555]">
-                          {step.instructions}
-                        </p>
-                      )}
-                    </div>
-                  </div>
-                ))}
-
-                <div className="relative flex gap-2 sm:gap-4">
-                  <div className="w-[48px] sm:w-[80px] shrink-0 pt-3 text-right">
-                    <span className="text-xs sm:text-sm font-bold font-mono-tech text-neon neon-glow print:text-[black] print:[text-shadow:none]">
-                      {readyTime}
-                    </span>
-                  </div>
-                  <div className="relative z-10 mt-3.5 shrink-0">
-                    <div className="h-3 w-3 rounded-full bg-neon shadow-[0_0_12px_hsl(157_100%_49%/0.6)] print:bg-[black] print:shadow-none" />
-                  </div>
-                  <div className="pt-2.5">
-                    <span className="text-base sm:text-lg font-bold text-gradient-neon print:text-[black] print:bg-none print:[-webkit-text-fill-color:black]">
-                      🍞 Bread ready!
-                    </span>
-                  </div>
-                </div>
-              </div>
-            )}
-          </CardContent>
-        </Card>
-
-        {/* DDT Calculator */}
-        <DDTCalculator ingredients={recipe.ingredients} />
-
-        {/* Batch Cost */}
-        <BatchCost ingredients={recipe.ingredients} scale={scale} recipeId={recipe.id} />
-
-        {/* Bake Log */}
-        <BakeLog recipe={recipe} onUpdated={setRecipe} />
+          <BakingSchedule recipe={recipe} target={plan.target} onTargetChange={target => updatePlan({ target })} />
+        </div>
+        <div id="bake-log" tabIndex={-1} className="mt-5 scroll-mt-5 lg:mt-7 print:hidden">
+          <BakeLog recipe={recipe} onUpdated={refresh} />
+        </div>
       </main>
-
-      <footer className="hidden print:!block mt-8 pt-4 border-t border-[#ccc] text-[10pt] text-[#666]">
-        <div className="flex justify-between">
-          <span>{window.location.href}</span>
-          <span>Printed {new Date().toLocaleDateString()}</span>
-        </div>
-      </footer>
-    </div>
+    </>
   );
-};
-
-export default RecipeDetail;
+}

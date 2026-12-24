@@ -25,9 +25,19 @@ export interface BakeLogEntry {
   photos?: string[]; // base64 data URLs (resized)
 }
 
+export const ILLUSTRATIONS = ["boule", "brioche", "focaccia", "rye", "baguette", "rolls", "bagels", "croissants", "flatbread"] as const;
+export type Illustration = typeof ILLUSTRATIONS[number];
+export type RecipeCover =
+  | { kind: "illustration"; id: Illustration }
+  | { kind: "image"; data: string; prompt?: string };
+
+// Keep a compact crop in the same local record and backup as the recipe.
+export const MAX_COVER_LENGTH = 180_000;
+
 export interface Recipe {
   id: string;
   name: string;
+  cover?: RecipeCover;
   description: string;
   notes: string;
   tags: string[];
@@ -37,6 +47,8 @@ export interface Recipe {
   createdAt: string;
   updatedAt: string;
 }
+
+export type RecipeDraft = Pick<Recipe, "name" | "cover" | "description" | "notes" | "tags" | "ingredients" | "steps">;
 
 export const PRESET_TAGS = [
   "Sourdough",

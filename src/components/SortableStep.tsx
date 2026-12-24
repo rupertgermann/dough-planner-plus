@@ -1,129 +1,88 @@
+import { useRef, useState } from "react";
 import { useSortable } from "@dnd-kit/sortable";
 import { CSS } from "@dnd-kit/utilities";
-import { GripVertical, Trash2, Plus } from "lucide-react";
-import { Button } from "@/components/ui/button";
-import { Input } from "@/components/ui/input";
-import { Textarea } from "@/components/ui/textarea";
-import { BakingStep } from "@/types/recipe";
+import { ArrowDown, ArrowUp, Ellipsis, GripVertical, ListPlus, Trash2 } from "lucide-react";
+import { Button } from "./ui/button";
+import { Input } from "./ui/input";
+import { Textarea } from "./ui/textarea";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "./ui/dropdown-menu";
+import type { BakingStep } from "@/types/recipe";
+import { cn } from "@/lib/utils";
 
 interface SortableStepProps {
   step: BakingStep;
   index: number;
   isLast: boolean;
-  onUpdate: (field: keyof BakingStep, value: string | number) => void;
+  onUpdate: (change: Partial<BakingStep>) => void;
   onDelete: () => void;
-  onInsertBefore: () => void;
-  onInsertAfter: () => void;
+  onMove: (to: number) => void;
+  onInsert: (at: number) => void;
+  problem?: { field: string; message: string };
 }
 
-const SortableStep = ({
-  step,
-  index,
-  isLast,
-  onUpdate,
-  onDelete,
-  onInsertBefore,
-  onInsertAfter,
-}: SortableStepProps) => {
-  const {
-    attributes,
-    listeners,
-    setNodeRef,
-    transform,
-    transition,
-    isDragging,
-  } = useSortable({ id: step.id });
-
-  const style = {
-    transform: CSS.Transform.toString(transform),
-    transition,
-    opacity: isDragging ? 0.5 : 1,
-  };
+export default function SortableStep({ step, index, isLast, onUpdate, onDelete, onMove, onInsert, problem }: SortableStepProps) {
+  const { attributes, listeners, setNodeRef, setActivatorNodeRef, transform, transition, isDragging } = useSortable({ id: step.id });
+  const [hours, setHours] = useState(step.durationMinutes >= 120 && step.durationMinutes % 60 === 0);
+  const inserted = useRef<number>();
+  const invalid = problem?.field.split("-")[2];
+  const position = index + 1;
+  const name = step.name || `step ${position}`;
+  const [duration, setDuration] = useState(() => step.durationMinutes ? String(step.durationMinutes / (hours ? 60 : 1)) : "");
+  function insert(at: number) {
+    inserted.current = at;
+    onInsert(at);
+  }
+  function changeDuration(value: string, inHours: boolean) {
+    setDuration(value);
+    setHours(inHours);
+    onUpdate({ durationMinutes: inHours ? Number((Number(value) * 60).toFixed(8)) : Number(value) });
+  }
 
   return (
-    <div ref={setNodeRef} style={style} className="space-y-2">
-      {/* Insert before button */}
-      <div className="flex justify-center">
-        <Button
-          variant="ghost"
-          size="sm"
-          className="h-6 text-xs text-muted-foreground hover:text-neon hover:bg-neon/10 transition-base"
-          onClick={onInsertBefore}
-        >
-          <Plus className="mr-1 h-3 w-3" />
-          Insert above
-        </Button>
+    <li ref={setNodeRef} style={{ transform: CSS.Transform.toString(transform), transition }}
+      className={cn("relative grid grid-cols-[auto_minmax(0,1fr)_auto] items-start gap-2 bg-card py-4 sm:gap-x-3", isDragging && "z-10 rounded-md shadow-lg ring-1 ring-border")}>
+      <button ref={setActivatorNodeRef} {...attributes} {...listeners} type="button" aria-label={`Reorder step ${position}: ${name}`}
+        className="flex min-h-11 touch-none flex-col items-center gap-1 rounded-md pt-2 text-muted-foreground hover:text-primary active:cursor-grabbing sm:cursor-grab">
+        <span className="grid size-6 place-items-center rounded-full bg-secondary text-xs font-semibold">{position}</span>
+        <GripVertical size={17} />
+      </button>
+      <div className="contents min-w-0 items-center gap-2 min-[380px]:grid sm:grid-cols-[minmax(0,1fr)_9.75rem]">
+        <Input id={`step-${index}-name`} aria-label={`Step ${position} name`} aria-invalid={invalid === "name"} aria-describedby={invalid === "name" ? "step-error" : undefined}
+          placeholder="Step name" value={step.name} onChange={event => onUpdate({ name: event.target.value })} />
+        <div className="col-span-full flex min-w-0 rounded-md min-[380px]:col-auto">
+          <Input type="number" step={hours ? "any" : 1} inputMode={hours ? "decimal" : "numeric"} min={0} id={`step-${index}-duration`}
+            aria-label={`Step ${position} duration in ${hours ? "hours" : "minutes"}`} aria-invalid={invalid === "duration"} aria-describedby={invalid === "duration" ? "step-error" : undefined}
+            className="rounded-r-none px-2.5 tabular-nums focus-visible:z-10" placeholder="0"
+            value={duration} onChange={event => changeDuration(event.target.value, hours)} />
+          <select aria-label={`Step ${position} time unit`} value={hours ? "h" : "min"}
+            onChange={event => changeDuration(duration, event.target.value === "h")}
+            className="w-[4.5rem] shrink-0 rounded-r-md border border-l-0 border-input bg-muted px-1 text-sm font-medium">
+            <option value="min">min</option>
+            <option value="h">hours</option>
+          </select>
+        </div>
       </div>
-
-      <div className="flex gap-3 rounded-lg border border-brass/10 bg-muted/20 p-4 backdrop-blur-sm card-hover">
-        <div
-          {...attributes}
-          {...listeners}
-          className="flex flex-col items-center gap-2 cursor-grab active:cursor-grabbing"
-        >
-          <div className="flex h-8 w-8 shrink-0 items-center justify-center rounded-full bg-neon/15 border border-neon/30 text-xs font-bold text-neon neon-border font-mono-tech">
-            {index + 1}
-          </div>
-          <GripVertical className="h-4 w-4 text-muted-foreground/50 hover:text-brass/70 transition-base" />
-        </div>
-
-        <div className="flex-1 space-y-2">
-          <div className="flex gap-2">
-            <Input
-              placeholder="Step name (e.g. Bulk ferment)"
-              value={step.name}
-              onChange={(e) => onUpdate("name", e.target.value)}
-              className="flex-1 border-brass/15 bg-background/40 focus-visible:ring-neon/40"
-            />
-            <div className="flex items-center gap-1">
-              <Input
-                type="number"
-                placeholder="Min"
-                value={step.durationMinutes || ""}
-                onChange={(e) =>
-                  onUpdate("durationMinutes", parseInt(e.target.value) || 0)
-                }
-                className="w-20 border-brass/15 bg-background/40 focus-visible:ring-neon/40 font-mono-tech"
-              />
-              <span className="text-xs text-muted-foreground font-mono-tech">min</span>
-            </div>
-          </div>
-          <Textarea
-            placeholder="Instructions for this step…"
-            value={step.instructions}
-            onChange={(e) => onUpdate("instructions", e.target.value)}
-            rows={2}
-            className="text-sm border-brass/15 bg-background/40 focus-visible:ring-neon/40"
-          />
-        </div>
-
-        <Button
-          aria-label={step.name ? `Remove step ${step.name}` : "Remove unnamed step"}
-          variant="ghost"
-          size="icon"
-          className="h-8 w-8 shrink-0 text-muted-foreground hover:text-destructive hover:bg-destructive/10 transition-base"
-          onClick={onDelete}
-        >
-          <Trash2 className="h-3.5 w-3.5" />
-        </Button>
-      </div>
-
-      {/* Insert after button (only on last item) */}
-      {isLast && (
-        <div className="flex justify-center">
-          <Button
-            variant="ghost"
-            size="sm"
-            className="h-6 text-xs text-muted-foreground hover:text-neon hover:bg-neon/10 transition-base"
-            onClick={onInsertAfter}
-          >
-            <Plus className="mr-1 h-3 w-3" />
-            Insert below
-          </Button>
-        </div>
-      )}
-    </div>
+      <DropdownMenu modal={false}>
+        <DropdownMenuTrigger asChild>
+          <Button size="icon" variant="ghost" className="col-start-3 row-start-1 -mr-2 mt-0.5 text-muted-foreground" aria-label={`Step ${position} actions`}><Ellipsis /></Button>
+        </DropdownMenuTrigger>
+        <DropdownMenuContent align="end" onCloseAutoFocus={event => {
+          if (inserted.current === undefined) return;
+          event.preventDefault();
+          document.getElementById(`step-${inserted.current}-name`)?.focus();
+          inserted.current = undefined;
+        }}>
+          <DropdownMenuItem disabled={index === 0} onSelect={() => onMove(index - 1)}><ArrowUp /> Move up</DropdownMenuItem>
+          <DropdownMenuItem disabled={isLast} onSelect={() => onMove(index + 1)}><ArrowDown /> Move down</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => insert(index)}><ListPlus /> Insert above</DropdownMenuItem>
+          <DropdownMenuItem onSelect={() => insert(index + 1)}><ListPlus /> Insert below</DropdownMenuItem>
+          <DropdownMenuSeparator />
+          <DropdownMenuItem onSelect={onDelete} className="text-destructive focus:text-destructive"><Trash2 /> Remove step</DropdownMenuItem>
+        </DropdownMenuContent>
+      </DropdownMenu>
+      <Textarea aria-label={`Step ${position} instructions`} className="col-span-full sm:col-span-1 sm:col-start-2"
+        rows={2} placeholder="Instructions" value={step.instructions} onChange={event => onUpdate({ instructions: event.target.value })} />
+      {problem && <p id="step-error" role="alert" className="col-span-full text-sm text-destructive">{problem.message}</p>}
+    </li>
   );
-};
-
-export default SortableStep;
+}

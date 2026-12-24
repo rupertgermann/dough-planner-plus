@@ -3,7 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import App from "@/App";
 import { ExportImportDialog } from "@/components/ExportImportDialog";
 import { RecipeStorageBoundary } from "@/components/RecipeStorageBoundary";
-import { deleteRecipe, duplicateRecipe, getRecipes, importRecipesFromJSON, RecipeStorageError, saveRecipe } from "@/lib/storage";
+import { deleteRecipe, duplicateRecipe, exportRecipesJSON, getRecipes, importRecipesFromJSON, RecipeStorageError, saveRecipe, saveRecipeCover } from "@/lib/storage";
 
 const key = "bread-planner-recipes";
 const recipe = {
@@ -16,6 +16,31 @@ const recipe = {
 beforeEach(() => localStorage.clear());
 
 describe("recipe storage", () => {
+  it("preserves image crops and prompts in backups, rejects remote or oversized images, and tolerates a broken local cover", () => {
+    const cover = { kind: "image", data: "data:image/webp;base64,YQ==", prompt: "Draw a seeded loaf." } as const;
+    saveRecipe({ ...recipe, cover });
+    const backup = exportRecipesJSON();
+    localStorage.clear();
+    importRecipesFromJSON(backup);
+    expect(getRecipes().find(item => item.id === recipe.id)?.cover).toEqual(cover);
+    const bad = ["https://example.invalid/a.png", "data:image/svg+xml;base64,YQ==", "data:image/png;base64," + "A".repeat(180_000)]
+      .map((data, i) => ({ ...recipe, id: `invalid-${i}`, cover: { ...cover, data } }));
+    expect(importRecipesFromJSON(JSON.stringify(bad))).toEqual({ added: 0, skipped: bad.length });
+    localStorage.setItem(key, JSON.stringify(bad));
+    expect(getRecipes().map(item => item.cover)).toEqual([undefined, undefined, undefined]);
+  });
+
+  it("merges a cover with unrelated edits but never overwrites a newer image or recreates a deleted recipe", () => {
+    const cover = { kind: "illustration", id: "rolls" } as const;
+    saveRecipe({ ...recipe, notes: "Updated elsewhere" });
+    saveRecipeCover(recipe.id, undefined, cover);
+    expect(() => saveRecipeCover(recipe.id, undefined, undefined)).toThrow(/another tab/);
+    expect(getRecipes().find(item => item.id === recipe.id)).toMatchObject({ cover, notes: "Updated elsewhere" });
+    deleteRecipe(recipe.id);
+    expect(() => saveRecipeCover(recipe.id, cover, undefined)).toThrow(/deleted/);
+    expect(getRecipes().find(item => item.id === recipe.id)).toBeUndefined();
+  });
+
   it("keeps an existing pre-migration library and never repopulates it after deleting the last recipe", () => {
     localStorage.setItem(key, JSON.stringify([recipe]));
     expect(getRecipes()).toEqual([recipe]);
@@ -40,6 +65,21 @@ describe("recipe storage", () => {
     expect(fresh[0].ingredients[0].name).not.toBe("An unsaved ingredient edit");
   });
 
+  it("restores starter edits on a fresh device without changing locally edited recipes", () => {
+    const [starter, second] = getRecipes();
+    const log = { id: "bake", date: "2026-03-19", rating: 5, notes: "Great crumb", changes: "", photos: ["data:image/jpeg;base64,YQ=="] };
+    saveRecipe({ ...starter, name: "My sourdough", bakeLog: [log] });
+    saveRecipe({ ...second, notes: "Use a shallower pan" });
+    const backup = exportRecipesJSON();
+    localStorage.clear();
+    getRecipes();
+    saveRecipe({ ...second, name: "A local favorite" });
+    expect(importRecipesFromJSON(backup)).toEqual({ added: 1, skipped: 2 });
+    expect(getRecipes()[0]).toMatchObject({ name: "My sourdough", bakeLog: [log] });
+    expect(getRecipes()[1]).toMatchObject({ name: "A local favorite", notes: second.notes });
+    expect(importRecipesFromJSON(backup)).toEqual({ added: 0, skipped: 3 });
+  });
+
   it("rejects invalid nested backup fields but restores valid bake photos and ratings", () => {
     const photo = "data:image/jpeg;base64,YmFrZQ==";
     const entry = { id: "entry", date: "2026-11-01", rating: 5, notes: "Good rise", changes: "",
@@ -47,6 +87,8 @@ describe("recipe storage", () => {
     const valid = { ...recipe, id: "restored", bakeLog: [entry] };
     const malformed = [
       { ...valid, id: "" }, { ...valid, name: "" }, { ...valid, description: null }, { ...valid, notes: 12 },
+      { ...valid, steps: [...recipe.steps, ...recipe.steps] }, { ...valid, ingredients: [...recipe.ingredients, ...recipe.ingredients] },
+      { ...valid, bakeLog: [entry, entry] }, { ...valid, bakeLog: [{ ...entry, photos: ["https://example.invalid/photo"] }] },
       { ...valid, createdAt: "not a date" }, { ...valid, updatedAt: "not a date" },
       ...[
         { id: "" }, { name: null }, { amount: 500 }, { unit: null }, { percentage: 50 },
@@ -122,7 +164,7 @@ describe("recipe storage", () => {
     expect(getRecipes()).toHaveLength(3);
   });
 
-  it("edits only the selected recipe and preserves its bake history after reload", () => {
+  it("edits only the selected recipe and preserves its bake history after reload", async () => {
     const selected = {
       ...recipe,
       id: "rye",
@@ -138,15 +180,15 @@ describe("recipe storage", () => {
 
     try {
       const editor = render(<App />);
-      const name = screen.getByRole("textbox", { name: "Recipe Name" });
+      const name = await screen.findByRole("textbox", { name: "Recipe name" });
       expect(name).toHaveValue(selected.name);
       fireEvent.change(name, { target: { value: "Seeded rye bread" } });
-      fireEvent.click(screen.getByRole("button", { name: "Save Recipe" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save recipe" }));
       expect(window.location.pathname).toBe(`/view/${selected.id}`);
 
       editor.unmount();
       render(<App />);
-      expect(screen.getByRole("heading", { name: "Seeded rye bread" })).toBeVisible();
+      expect(await screen.findByRole("heading", { name: "Seeded rye bread" })).toBeVisible();
       expect(screen.getByText("Good crust")).toBeVisible();
       expect(getRecipes()).toEqual([recipe, { ...selected, name: "Seeded rye bread", updatedAt }]);
     } finally {
@@ -155,7 +197,7 @@ describe("recipe storage", () => {
     }
   });
 
-  it("persists a new bake entry and deletes only the selected entry", () => {
+  it("persists a new bake entry and deletes only the selected entry", async () => {
     const originalEntry = { id: "bake-1", date: "2026-10-25", rating: 4, notes: "Good crust", changes: "Longer proof" };
     const newNotes = "Even crumb";
     const originalUrl = window.location.href;
@@ -166,9 +208,9 @@ describe("recipe storage", () => {
 
     try {
       const initial = render(<App />);
-      fireEvent.click(screen.getByRole("button", { name: "Log a Bake" }));
+      fireEvent.click(await screen.findByRole("button", { name: "Log a bake" }));
       fireEvent.change(screen.getByPlaceholderText(/How did this bake go/), { target: { value: newNotes } });
-      fireEvent.click(screen.getByRole("button", { name: "Save Entry" }));
+      fireEvent.click(screen.getByRole("button", { name: "Save entry" }));
       initial.unmount();
 
       const reloaded = render(<App />);
