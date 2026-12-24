@@ -29,6 +29,7 @@ The product centers on four connected tasks:
 
 - recipes are stored locally in the browser
 - recipes can be exported and restored from a JSON backup
+- variants keep a link to their parent recipe and a note about the change, so the app can compare a family of recipes and their ratings
 - recipe images can use automatic or selected illustrations, local photo crops, bake photos or optional AI generation
 - only confirmed image generation sends the recipe name, ingredient names and chosen style to the image service
 - recipe import supports pasted text and recipe page URLs

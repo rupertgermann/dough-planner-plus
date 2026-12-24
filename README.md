@@ -14,6 +14,14 @@ Keep bread recipes in your browser and work backward from the time you want a lo
 
 Press `/` to focus search, use the left and right arrows to browse matching recipes, and press `Ctrl+S` or `⌘S` to save a recipe. Drag steps, move them from their action menus or press Space on a step handle and use the arrow keys. Press Space again to drop it. Removing a step or ingredient offers a short window to undo.
 
+## Try a variant
+
+Choose **Create variant** on a recipe or in its **…** menu, name what you are changing and edit the copy. The original stays as it is, and the variant gets its own bake log. **Duplicate** makes a copy without this link.
+
+The **Variants** section on the recipe page lists the whole family with ratings and marks the best version. **Compare** shows two recipes side by side with changed amounts, baker’s percentages, times and instructions. In the library, sort by **Family** to keep variants next to their original.
+
+After you log bakes for at least three versions, the section shows which changes went with better ratings and suggests the next one. It looks at hydration, preferment, whole grain, bulk fermentation and proofing. With only a few bakes, treat the result as a hint. Deleting a recipe keeps its variants and links them to the recipe above it.
+
 ## Change a recipe image
 
 Select the image beside the recipe title or next to **Recipe details** in the editor. Choose an illustration, select a photo from the bake log, or use **Upload photo** to open an image from your device. Zoom, drag, tap or use the arrow keys to frame it. **Save image** updates the recipe and library together. In the editor, choose **Use image** and then **Save recipe**.
@@ -227,7 +235,7 @@ The hosted image endpoint is off by default. Protect access and configure spendi
 
 ## Testing
 
-The suite covers recipe storage and recovery, library navigation, recipe editing, ingredient calculations, schedules, timers, bake logs, photos, image generation and import. Image tests use a simulated provider.
+The suite covers recipe storage and recovery, library navigation, recipe editing, variants and comparisons, ingredient calculations, schedules, timers, bake logs, photos, image generation and import. Image tests use a simulated provider.
 
 Run all tests with `npm run test`.
 

@@ -1,7 +1,7 @@
 import { lazy, Suspense, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { Link, useLocation, useSearchParams } from "react-router-dom";
 import {
-  ArrowRight, ArrowUpDown, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Clock3,
+  ArrowRight, ArrowUpDown, BookOpen, ChevronDown, ChevronLeft, ChevronRight, Clock3, GitFork,
   ListOrdered, Plus, Search, SearchX, Upload, Wheat, X,
 } from "lucide-react";
 import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -14,6 +14,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { useRecipes } from "@/hooks/use-recipes";
+import { familyTree, versionNumber } from "@/lib/lineage";
 import { countLabel, formatDuration, libraryRecipes, totalMinutes } from "@/lib/recipe";
 import type { Recipe } from "@/types/recipe";
 
@@ -23,7 +24,7 @@ const PAGE_SIZE = 15;
 
 // Keep only the most recent list position while a recipe is open.
 let lastVisit: { path: string; top: number; focus?: string };
-const sorts = [["name", "Name"], ["duration", "Duration"], ["created", "Newest first"], ["updated", "Last updated"]] as const;
+const sorts = [["name", "Name"], ["duration", "Duration"], ["created", "Newest first"], ["updated", "Last updated"], ["family", "Family"]] as const;
 
 function TagFilter({ tags, selected, onSelect }: {
   tags: string[];
@@ -56,7 +57,12 @@ function TagFilter({ tags, selected, onSelect }: {
   );
 }
 
-function RecipeCard({ recipe, library, onDeleted }: { recipe: Recipe; library: string; onDeleted: () => void }) {
+function variantVersion(recipe: Recipe, recipes: Recipe[]) {
+  const branch = recipe.parentId && familyTree(recipes, recipe.id).find(item => item.recipe.id === recipe.id);
+  return branch ? versionNumber(branch) : undefined;
+}
+
+function RecipeCard({ recipe, version, library, onDeleted }: { recipe: Recipe; version?: number; library: string; onDeleted: () => void }) {
   const duration = totalMinutes(recipe);
   return (
     <article className="soft-shadow group relative flex min-w-0 flex-col overflow-hidden rounded-lg border bg-card transition-colors hover:border-foreground/30">
@@ -80,6 +86,7 @@ function RecipeCard({ recipe, library, onDeleted }: { recipe: Recipe; library: s
           <div className="mt-auto flex flex-wrap items-center gap-x-4 gap-y-1 pt-3 text-[13px] sm:pt-5 text-muted-foreground">
             <span className="inline-flex items-center gap-1.5"><Wheat size={15} />{countLabel(recipe.ingredients.length, "ingredient")}</span>
             <span className="inline-flex items-center gap-1.5"><ListOrdered size={16} />{countLabel(recipe.steps.length, "step")}</span>
+            {version && <span className="inline-flex items-center gap-1.5"><GitFork size={15} /><span><span className="sr-only">Variant </span>v{version}</span></span>}
           </div>
         </div>
       </div>
@@ -238,7 +245,7 @@ export default function Index() {
         {filtered.length ? (
           <div className="grid gap-5 sm:grid-cols-2 lg:grid-cols-3 lg:gap-6">
             {visible.map((recipe, index) => (
-              <RecipeCard key={recipe.id} recipe={recipe} library={library} onDeleted={() => {
+              <RecipeCard key={recipe.id} recipe={recipe} version={variantVersion(recipe, recipes)} library={library} onDeleted={() => {
                 refresh();
                 const adjacent = visible[index + 1] ?? visible[index - 1];
                 requestAnimationFrame(() => {

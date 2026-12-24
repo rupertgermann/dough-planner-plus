@@ -1,6 +1,6 @@
 import { useRef, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
-import { Copy, Ellipsis, Pencil, Printer, Trash2 } from "lucide-react";
+import { Copy, Ellipsis, GitFork, Pencil, Printer, Trash2 } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import {
@@ -13,6 +13,7 @@ import {
 import { deleteRecipe, duplicateRecipe } from "@/lib/storage";
 import type { Recipe } from "@/types/recipe";
 import { cn } from "@/lib/utils";
+import { VariantDialog } from "./VariantDialog";
 
 export function RecipeMenu({ recipe, library, onDeleted, className }: {
   recipe: Recipe;
@@ -21,6 +22,7 @@ export function RecipeMenu({ recipe, library, onDeleted, className }: {
   className?: string;
 }) {
   const [confirm, setConfirm] = useState(false);
+  const [varying, setVarying] = useState(false);
   const trigger = useRef<HTMLButtonElement>(null);
   const navigate = useNavigate();
 
@@ -52,13 +54,14 @@ export function RecipeMenu({ recipe, library, onDeleted, className }: {
         <DropdownMenuTrigger asChild>
           <Button ref={trigger} aria-label={`Actions for ${recipe.name}`} variant="ghost" size="icon" className={cn("rounded-full", className)}><Ellipsis /></Button>
         </DropdownMenuTrigger>
-        <DropdownMenuContent align="end" className="w-44" onCloseAutoFocus={(event) => { if (confirm) event.preventDefault(); }}>
+        <DropdownMenuContent align="end" className="w-44" onCloseAutoFocus={(event) => { if (confirm || varying) event.preventDefault(); }}>
           {onDeleted && (
             <DropdownMenuItem asChild>
               <Link to={`/recipe/${recipe.id}`} state={{ library, fromLibrary: true }}><Pencil />Edit recipe</Link>
             </DropdownMenuItem>
           )}
           {!onDeleted && <DropdownMenuItem className="sm:hidden" onSelect={() => window.print()}><Printer /> Print</DropdownMenuItem>}
+          <DropdownMenuItem onSelect={() => setVarying(true)}><GitFork /> Create variant</DropdownMenuItem>
           <DropdownMenuItem onSelect={duplicate}><Copy /> Duplicate</DropdownMenuItem>
           <DropdownMenuSeparator />
           <DropdownMenuItem className="text-destructive focus:bg-destructive/10 focus:text-destructive" onSelect={() => setConfirm(true)}>
@@ -66,6 +69,7 @@ export function RecipeMenu({ recipe, library, onDeleted, className }: {
           </DropdownMenuItem>
         </DropdownMenuContent>
       </DropdownMenu>
+      <VariantDialog recipe={recipe} open={varying} onOpenChange={setVarying} trigger={trigger} />
       <AlertDialog open={confirm} onOpenChange={setConfirm}>
         <AlertDialogContent className="max-w-md" onCloseAutoFocus={(event) => {
           event.preventDefault();

@@ -44,6 +44,8 @@ export interface Recipe {
   ingredients: Ingredient[];
   steps: BakingStep[];
   bakeLog: BakeLogEntry[];
+  parentId?: string; // the recipe this variant was made from
+  forkNote?: string; // what the variant changes and why
   createdAt: string;
   updatedAt: string;
 }

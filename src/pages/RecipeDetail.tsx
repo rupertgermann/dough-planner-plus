@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { Link, Navigate, useNavigate, useParams } from "react-router-dom";
-import { ArrowLeft, ChevronDown, Clock3, Coins, Pencil, Printer, Thermometer } from "lucide-react";
+import { ArrowLeft, ChevronDown, Clock3, Coins, GitFork, Pencil, Printer, Thermometer } from "lucide-react";
 import { toast } from "sonner";
 import { useLibraryPath } from "@/hooks/use-library-path";
 import { AppHeader } from "@/components/AppHeader";
@@ -12,6 +12,7 @@ import { RecipeImage } from "@/components/RecipeImage";
 import { DDTCalculator } from "@/components/DDTCalculator";
 import MarkdownContent from "@/components/MarkdownContent";
 import { RecipeMenu } from "@/components/RecipeMenu";
+import { Variants } from "@/components/Variants";
 import { Button } from "@/components/ui/button";
 import { useKeyboardShortcuts } from "@/hooks/use-keyboard-shortcuts";
 import { planKey, readPlan, scales, type BakePlan } from "@/lib/bake-plan";
@@ -43,10 +44,10 @@ export default function RecipeDetail({ scheduleFirst = false }: { scheduleFirst?
   }, [matches, navigate, library, index, scheduleFirst]));
 
   if (!recipe) return <Navigate to={library} replace />;
-  return <RecipePage key={id} recipe={recipe} scheduleFirst={scheduleFirst} refresh={refresh} />;
+  return <RecipePage key={id} recipe={recipe} recipes={recipes} scheduleFirst={scheduleFirst} refresh={refresh} />;
 }
 
-function RecipePage({ recipe, scheduleFirst, refresh }: { recipe: Recipe; scheduleFirst: boolean; refresh: () => void }) {
+function RecipePage({ recipe, recipes, scheduleFirst, refresh }: { recipe: Recipe; recipes: Recipe[]; scheduleFirst: boolean; refresh: () => void }) {
   const library = useLibraryPath();
   const [plan, setPlan] = useState(() => readPlan(recipe.id));
   const { scale } = plan;
@@ -54,6 +55,7 @@ function RecipePage({ recipe, scheduleFirst, refresh }: { recipe: Recipe; schedu
   const showPercentages = totalFlour !== null && (!!totalFlour || recipe.ingredients.some(item => item.percentage?.trim()));
   const notes = recipe.notes.replace(/^\s*#{1,6}\s+notes\s*(?:\n|$)/i, "").trim();
   const editPath = `/recipe/${recipe.id}`;
+  const parent = recipes.find(current => current.id === recipe.parentId);
   const imageNotice = useRef<string | number>();
 
   useEffect(() => () => {
@@ -117,6 +119,11 @@ function RecipePage({ recipe, scheduleFirst, refresh }: { recipe: Recipe; schedu
           <h1>{recipe.name}</h1>
           <RecipeImage recipe={recipe} onChange={changeImage} />
           <div className="col-span-2 min-w-0 sm:col-span-1">
+            {(parent || recipe.forkNote) && <p className="mt-1.5 text-sm">
+              <GitFork size={15} className="mr-1.5 inline text-muted-foreground" />
+              {parent ? <>Variant of <Link to={`/view/${parent.id}`} state={{ library }} className="font-medium text-primary underline-offset-4 hover:underline">{parent.name}</Link></> : "Variant"}
+              {recipe.forkNote && <span className="text-muted-foreground"> · {recipe.forkNote}</span>}
+            </p>}
             {recipe.description && <p className="mt-1.5 max-w-3xl whitespace-pre-line text-pretty leading-relaxed text-muted-foreground print:mt-0 print:text-sm">{recipe.description}</p>}
             <div className="mt-4 flex flex-wrap items-center gap-x-4 gap-y-1.5 text-sm font-medium print:mt-1">
               <span className="inline-flex items-center gap-1.5"><Clock3 size={16} />{totalMinutes(recipe) ? formatDuration(totalMinutes(recipe)) : "Untimed"}</span>
@@ -130,6 +137,7 @@ function RecipePage({ recipe, scheduleFirst, refresh }: { recipe: Recipe; schedu
           <Link className="inline-link min-h-10" to="#ingredients" state={{ library }} replace>Ingredients</Link>
           <Link className="inline-link min-h-10" to="#schedule" state={{ library }} replace>Schedule</Link>
           <Link className="inline-link min-h-10" to="#bake-log" state={{ library }} replace>Bake log</Link>
+          <Link className="inline-link min-h-10" to="#variants" state={{ library }} replace>Variants</Link>
         </nav>
         <div className="grid items-start gap-5 lg:grid-cols-[minmax(0,0.86fr)_minmax(0,1.14fr)] lg:gap-7 print:block">
           <div className={cn("min-w-0 space-y-5 print:mb-4 print:space-y-3", scheduleFirst && "order-last lg:order-none")}>
@@ -198,6 +206,9 @@ function RecipePage({ recipe, scheduleFirst, refresh }: { recipe: Recipe; schedu
         </div>
         <div id="bake-log" tabIndex={-1} className="mt-5 scroll-mt-5 lg:mt-7">
           <BakeLog recipe={recipe} onUpdated={refresh} />
+        </div>
+        <div id="variants" tabIndex={-1} className="mt-5 scroll-mt-5 lg:mt-7 print:hidden">
+          <Variants recipe={recipe} recipes={recipes} />
         </div>
       </main>
     </>

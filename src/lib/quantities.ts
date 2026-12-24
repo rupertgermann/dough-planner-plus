@@ -1,9 +1,9 @@
 import type { Ingredient } from "@/types/recipe";
 import { findIngredientUnitDefinition, parseAmount } from "./import/measurement-conversion";
 
-const flour = /flour|mehl|farine|harina/i;
-const preferment = /starter|levain|poolish|pre-?ferment|biga|sauerteig|masa madre/i;
-function liquid(name: string) {
+export const flour = /flour|mehl|farine|harina/i;
+export const preferment = /starter|levain|poolish|pre-?ferment|biga|sauerteig|masa madre/i;
+export function liquid(name: string) {
   return !preferment.test(name) && /water|wasser|\beau\b|agua|milk|milch|\blait\b|leche/i.test(name)
     && !/powder|dried|dry milk|milchpulver/i.test(name);
 }
@@ -13,7 +13,9 @@ export function baseUnit(unit: string) {
   return unit.replace(/^(g|ml|l)\s+\([\d.,/½¼¾⅓⅔⅛⅜⅝⅞ ].*\)$/i, "$1").trim();
 }
 
-function grams(ingredient: Ingredient) {
+/** Weight in grams, or null when the amount can't be converted. */
+export function grams(ingredient: Ingredient) {
+  if (/^0+(?:[.,]0+)?$/.test(ingredient.amount.trim())) return 0;
   const amount = parseAmount(ingredient.amount);
   if (!amount) return null;
   const unit = baseUnit(ingredient.unit).toLowerCase();
@@ -35,7 +37,7 @@ export function doughRatios(ingredients: Ingredient[]) {
   const liquids = ingredients.filter(item => liquid(item.name));
   const weights = new Map(ingredients.map(item => [item.id, grams(item)]));
   const sum = (items: Ingredient[]) => items.reduce((total, item) => total + (weights.get(item.id) ?? 0), 0);
-  const unknown = (item: Ingredient) => !weights.get(item.id) && !/^0+(?:[.,]0+)?$/.test(item.amount.trim());
+  const unknown = (item: Ingredient) => weights.get(item.id) == null;
   const totalFlour = flours.some(unknown) ? null : sum(flours);
   const totalLiquid = liquids.some(unknown) ? null : sum(liquids);
   const hydration = totalFlour && totalLiquid ? ((totalLiquid / totalFlour) * 100).toFixed(1) : null;

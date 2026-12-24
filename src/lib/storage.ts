@@ -122,6 +122,9 @@ const RecipeSchema = z.object({
     crustColor: z.string().optional(), ovenSpring: z.number().finite().optional(),
     photos: z.array(z.string()).optional(),
   })).default([]),
+  // A damaged link should never lock a baker out of their library.
+  parentId: z.string().min(1).optional().catch(undefined),
+  forkNote: z.string().optional().catch(undefined),
   createdAt: DateSchema,
   updatedAt: DateSchema,
 });
@@ -190,8 +193,11 @@ export function saveRecipeCover(id: string, previous: RecipeCover | undefined, c
 }
 
 export function deleteRecipe(id: string): void {
-  const recipes = getRecipes().filter((r) => r.id !== id);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(recipes));
+  const recipes = getRecipes();
+  // Variants move up to the deleted recipe's parent. Variants of a deleted root stay grouped by its ID.
+  const parentId = recipes.find((r) => r.id === id)?.parentId ?? id;
+  const remaining = recipes.filter((r) => r.id !== id).map((r) => r.parentId === id ? { ...r, parentId } : r);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
   reconcileTimers(id);
   try {
     localStorage.removeItem(planKey(id));
@@ -202,22 +208,32 @@ export function deleteRecipe(id: string): void {
   }
 }
 
-export function duplicateRecipe(id: string): Recipe | null {
-  const recipe = getRecipe(id);
-  if (!recipe) return null;
+function saveCopy(recipe: Recipe, changes: Partial<Recipe>): Recipe {
   const now = new Date().toISOString();
-  const newRecipe: Recipe = {
+  const copy: Recipe = {
     ...recipe,
     id: generateId(),
-    name: `${recipe.name} (Copy)`,
     bakeLog: [],
     ingredients: recipe.ingredients.map((ing) => ({ ...ing, id: generateId() })),
     steps: recipe.steps.map((s) => ({ ...s, id: generateId() })),
     createdAt: now,
     updatedAt: now,
+    ...changes,
   };
-  saveRecipe(newRecipe);
-  return newRecipe;
+  saveRecipe(copy);
+  return copy;
+}
+
+/** Saves an independent copy without a link to the original. */
+export function duplicateRecipe(id: string): Recipe | null {
+  const recipe = getRecipe(id);
+  return recipe ? saveCopy(recipe, { name: `${recipe.name} (Copy)`, parentId: undefined, forkNote: undefined }) : null;
+}
+
+/** Saves a linked copy to experiment with. `adjust` can change the dough before the first save. */
+export function createVariant(id: string, name: string, forkNote: string, adjust = (recipe: Recipe) => recipe): Recipe | null {
+  const recipe = getRecipe(id);
+  return recipe ? saveCopy(adjust(recipe), { name, parentId: id, forkNote }) : null;
 }
 
 export function generateId(): string {

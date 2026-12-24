@@ -11,6 +11,7 @@ import NotFound from "./pages/NotFound";
 
 const RecipeEditor = lazy(() => import("./pages/RecipeEditor"));
 const RecipeDetail = lazy(() => import("./pages/RecipeDetail"));
+const CompareRecipes = lazy(() => import("./pages/CompareRecipes"));
 const ImportRecipe = lazy(() => import("./pages/ImportRecipe"));
 
 function Pages() {
@@ -26,6 +27,7 @@ function Pages() {
           <Route path="/recipe/:id" element={<RecipeEditor key={pathname} />} />
           <Route path="/view/:id" element={<RecipeDetail />} />
           <Route path="/timetable/:id" element={<RecipeDetail scheduleFirst />} />
+          <Route path="/compare/:before/:after" element={<CompareRecipes />} />
           <Route path="/import" element={<ImportRecipe />} />
           <Route path="*" element={<NotFound />} />
         </Routes>

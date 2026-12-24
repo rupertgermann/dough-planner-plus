@@ -148,6 +148,8 @@ export function RecipeForm({ recipe, review }: { recipe?: Recipe; review?: Revie
         notes: fields.notes.trim(),
         tags: withTag(fields.tags, draft.value.pendingTag),
         bakeLog: current?.bakeLog ?? [],
+        parentId: (current ?? recipe)?.parentId,
+        forkNote: (current ?? recipe)?.forkNote,
         ingredients: fields.ingredients.filter(item => item.name.trim()).map(item => ({
           ...item, name: item.name.trim(), amount: item.amount.trim(), unit: item.unit.trim(),
         })),
