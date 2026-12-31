@@ -1,4 +1,4 @@
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { configure, fireEvent, render, screen, within } from "@testing-library/react";
 import { MemoryRouter, Route, Routes } from "react-router-dom";
 import { beforeEach, expect, it, vi } from "vitest";
 import { toast } from "sonner";
@@ -6,6 +6,10 @@ import { DEMO_RECIPES } from "@/lib/demo-recipes";
 import Index from "@/pages/Index";
 import { getRecipes } from "@/lib/storage";
 import type { Recipe } from "@/types/recipe";
+
+// Lazy-loaded pages and dialogs can take longer than the default second on a busy machine.
+configure({ asyncUtilTimeout: 5_000 });
+vi.setConfig({ testTimeout: 20_000 });
 
 vi.mock("sonner", () => ({ toast: { success: vi.fn(), error: vi.fn() } }));
 

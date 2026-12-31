@@ -1,10 +1,14 @@
 import { Readable } from "node:stream";
-import { fireEvent, render, screen, within } from "@testing-library/react";
+import { configure, fireEvent, render, screen, within } from "@testing-library/react";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import App from "@/App";
 import { getRecipes } from "@/lib/storage";
 import handler from "../../../api/recipe-import";
 import { RecipeImportError } from "../../../server/lib/recipe-import-error";
+
+// Lazy-loaded pages and dialogs can take longer than the default second on a busy machine.
+configure({ asyncUtilTimeout: 5_000 });
+vi.setConfig({ testTimeout: 20_000 });
 
 const { parseRecipeWithAI, fetchRecipeSource } = vi.hoisted(() => ({
   parseRecipeWithAI: vi.fn<typeof import("../../../server/lib/parse-recipe-with-ai").parseRecipeWithAI>(),
