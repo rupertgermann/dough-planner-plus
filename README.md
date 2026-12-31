@@ -83,7 +83,7 @@ Builds the production client bundle.
 npm run build:dev
 ```
 
-Builds the client bundle using the development mode Vite configuration.
+Builds the client bundle in Vite's development mode.
 
 ```sh
 npm run preview
@@ -162,14 +162,13 @@ A successful response includes the draft, its source and any review warnings.
 }
 ```
 
-The server follows this sequence.
+An import runs in this order.
 
-1. validate the request
-2. for URL imports, fetch the recipe page
-3. extract `schema.org/Recipe` JSON-LD when available
-4. fall back to AI extraction with a schema-constrained response
-5. try quick parse after a recoverable AI extraction error
-6. present the normalized draft for editing and save it locally
+1. The server validates the request.
+2. For a URL import, it fetches the recipe page and reads its `schema.org/Recipe` JSON-LD.
+3. For pasted text, or a page without usable JSON-LD, it has the AI extract a draft that matches the recipe schema.
+4. If the AI extraction fails, it tries Quick Parse, unless the cause is the API key, the model name or a rate limit.
+5. The browser shows the draft for editing and saves it locally.
 
 ### Tuning the AI import prompt
 
@@ -193,7 +192,7 @@ Change the prompt first. Change the schema or the cleanup rules only if the reci
 
 Each browser profile and site origin has its own library in `localStorage` under `bread-planner-recipes`. Clearing site data removes the library. Private windows may clear data when they close.
 
-Before you switch browsers or devices, open **Backup** and choose **Export all recipes**. The JSON file includes recipes, selected images, saved generation prompts, bake logs and photos. **Import from JSON** adds missing recipes. It can restore an edited starter over the original untouched starter on a fresh device. The import keeps your existing edits and logs and skips duplicate and malformed records.
+Before you switch browsers or devices, open **Backup** and choose **Export all recipes**. The JSON file includes recipes, selected images, saved generation prompts, bake logs and photos. **Import from JSON** adds missing recipes. It also replaces an untouched starter recipe with your edited version. The import keeps your existing edits and logs and skips duplicate and malformed records.
 
 Batch sizes, ready times, active timers, ingredient prices and preferences stay on the device and are not in the backup. Recipe, import and bake-log drafts use `sessionStorage` in the current tab. Save important work before closing the tab.
 
@@ -206,7 +205,7 @@ api/
   recipe-image.ts           Image generation handler for development and hosted use
   recipe-import.ts          Production server entrypoint for recipe import
 server/
-  lib/                      Server-side import pipeline helpers
+  lib/                      Recipe import on the server
 src/
   components/               UI components
   lib/import/               Shared import schema, normalization, and quick parse helpers
@@ -225,7 +224,7 @@ docs/
 
 Serve [api/recipe-import.ts](api/recipe-import.ts) and [api/recipe-image.ts](api/recipe-image.ts) on a Node runtime alongside the client. Keep credentials in the server environment.
 
-The hosted image endpoint is off by default. Protect access and configure spending limits before setting `ENABLE_RECIPE_IMAGES=true`. The handler allows one concurrent generation and up to six starts per minute in each server process, so several instances multiply these limits. If you cancel, the app stops waiting and asks OpenAI to abort the request. OpenAI may still charge for it.
+The hosted image endpoint is off by default. Before you set `ENABLE_RECIPE_IMAGES=true`, restrict who can reach it and set a spending limit at OpenAI. The handler allows one concurrent generation and up to six starts per minute in each server process, so several instances multiply these limits. If you cancel, the app stops waiting and asks OpenAI to abort the request. OpenAI may still charge for it.
 
 ## Testing
 
