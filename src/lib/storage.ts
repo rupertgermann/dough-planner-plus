@@ -1,7 +1,9 @@
-import { Recipe } from "@/types/recipe";
+import { ILLUSTRATIONS, MAX_COVER_LENGTH, type Recipe, type RecipeCover } from "@/types/recipe";
 import { z } from "zod";
+import { planKey, reconcileTimers } from "./bake-plan";
+import { generationPrompt } from "./image-generation";
 
-const STORAGE_KEY = "bread-planner-recipes";
+export const STORAGE_KEY = "bread-planner-recipes";
 const SEEDED_KEY = "bread-planner-seeded";
 
 const SAMPLE_RECIPES: Recipe[] = [
@@ -88,9 +90,24 @@ const SAMPLE_RECIPES: Recipe[] = [
 
 const DateSchema = z.string().refine((value) => Number.isFinite(Date.parse(value)), "Invalid date");
 
+const DraftStepSchema = z.object({
+  id: z.string().min(1), name: z.string(),
+  durationMinutes: z.number().finite(), instructions: z.string(),
+});
+
+const CoverSchema = z.discriminatedUnion("kind", [
+  z.object({ kind: z.literal("illustration"), id: z.enum(ILLUSTRATIONS) }),
+  z.object({
+    kind: z.literal("image"),
+    data: z.string().max(MAX_COVER_LENGTH).regex(/^data:image\/(?:png|jpeg|webp);base64,[A-Za-z0-9+/]+={0,2}$/),
+    prompt: generationPrompt.optional(),
+  }),
+]);
+
 const RecipeSchema = z.object({
   id: z.string().min(1),
   name: z.string().min(1),
+  cover: CoverSchema.optional(),
   description: z.string(),
   notes: z.string().default(""),
   tags: z.array(z.string()),
@@ -98,23 +115,30 @@ const RecipeSchema = z.object({
     id: z.string().min(1), name: z.string(), amount: z.string(), unit: z.string(),
     percentage: z.string().optional(),
   })),
-  steps: z.array(z.object({
-    id: z.string().min(1), name: z.string(),
-    durationMinutes: z.number().finite().nonnegative(), instructions: z.string(),
-  })),
+  steps: z.array(DraftStepSchema.extend({ durationMinutes: z.number().finite().nonnegative() })),
   bakeLog: z.array(z.object({
     id: z.string().min(1), date: DateSchema, rating: z.number().finite(),
     notes: z.string(), changes: z.string(), crumbRating: z.number().finite().optional(),
     crustColor: z.string().optional(), ovenSpring: z.number().finite().optional(),
     photos: z.array(z.string()).optional(),
   })).default([]),
+  // A damaged link should never lock a baker out of their library.
+  parentId: z.string().min(1).optional().catch(undefined),
+  forkNote: z.string().optional().catch(undefined),
   createdAt: DateSchema,
   updatedAt: DateSchema,
 });
 
+// A damaged thumbnail should never lock a baker out of their library.
+const librarySchema = z.array(RecipeSchema.extend({ cover: CoverSchema.optional().catch(undefined) }));
+
+export const DraftSchema = RecipeSchema.pick({
+  name: true, cover: true, description: true, notes: true, tags: true, ingredients: true, steps: true,
+}).extend({ name: z.string(), steps: z.array(DraftStepSchema) });
+
 export class RecipeStorageError extends Error {
   constructor() {
-    super("Your recipe storage could not be read. Your saved data has been preserved. Restore access or repair the stored data, then retry.");
+    super("Your saved data has been preserved. Check that the browser allows site storage, then retry. If your library is damaged, you can open a backup in another browser.");
     this.name = "RecipeStorageError";
   }
 }
@@ -122,7 +146,7 @@ export class RecipeStorageError extends Error {
 export function getRecipes(): Recipe[] {
   try {
     const data = localStorage.getItem(STORAGE_KEY);
-    const recipes = data === null ? [] : z.array(RecipeSchema).parse(JSON.parse(data)) as Recipe[];
+    const recipes = data === null ? [] : librarySchema.parse(JSON.parse(data)) as Recipe[];
     if (!localStorage.getItem(SEEDED_KEY)) {
       if (data === null || recipes.length === 0) {
         localStorage.setItem(STORAGE_KEY, JSON.stringify(SAMPLE_RECIPES));
@@ -156,29 +180,60 @@ export function saveRecipe(candidate: Recipe): void {
     recipes.push({ ...recipe, bakeLog: recipe.bakeLog || [], notes: recipe.notes || "" });
   }
   localStorage.setItem(STORAGE_KEY, JSON.stringify(recipes));
+  if (index >= 0) reconcileTimers(recipe.id, recipe);
+}
+
+export function saveRecipeCover(id: string, previous: RecipeCover | undefined, cover: RecipeCover | undefined) {
+  const current = getRecipe(id);
+  if (!current) throw new Error("This recipe was deleted. Your image couldn’t be saved.");
+  if (JSON.stringify(current.cover) !== JSON.stringify(previous)) {
+    throw new Error("The image changed in another tab. Close this window and reopen it to see the new image.");
+  }
+  saveRecipe({ ...current, cover });
 }
 
 export function deleteRecipe(id: string): void {
-  const recipes = getRecipes().filter((r) => r.id !== id);
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(recipes));
+  const recipes = getRecipes();
+  // Variants move up to the deleted recipe's parent. Variants of a deleted root stay grouped by its ID.
+  const parentId = recipes.find((r) => r.id === id)?.parentId ?? id;
+  const remaining = recipes.filter((r) => r.id !== id).map((r) => r.parentId === id ? { ...r, parentId } : r);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify(remaining));
+  reconcileTimers(id);
+  try {
+    localStorage.removeItem(planKey(id));
+    sessionStorage.removeItem("bread-planner-draft:" + id);
+    sessionStorage.removeItem("bread-planner-log-draft:" + id);
+  } catch {
+    // The saved recipe was already deleted.
+  }
 }
 
-export function duplicateRecipe(id: string): Recipe | null {
-  const recipe = getRecipe(id);
-  if (!recipe) return null;
+function saveCopy(recipe: Recipe, changes: Partial<Recipe>): Recipe {
   const now = new Date().toISOString();
-  const newRecipe: Recipe = {
+  const copy: Recipe = {
     ...recipe,
     id: generateId(),
-    name: `${recipe.name} (Copy)`,
     bakeLog: [],
     ingredients: recipe.ingredients.map((ing) => ({ ...ing, id: generateId() })),
     steps: recipe.steps.map((s) => ({ ...s, id: generateId() })),
     createdAt: now,
     updatedAt: now,
+    ...changes,
   };
-  saveRecipe(newRecipe);
-  return newRecipe;
+  saveRecipe(copy);
+  return copy;
+}
+
+/** Saves an independent copy without a link to the original. */
+export function duplicateRecipe(id: string): Recipe | null {
+  const recipe = getRecipe(id);
+  return recipe ? saveCopy(recipe, { name: `${recipe.name} (Copy)`, parentId: undefined, forkNote: undefined }) : null;
+}
+
+/** Saves a linked copy to experiment with. `adjust` can change the dough before the first save. */
+export function createVariant(id: string, name: string, forkNote: string, adjust = (recipe: Recipe) => recipe): Recipe | null {
+  const recipe = getRecipe(id);
+  return recipe ? saveCopy(adjust(recipe), { name, parentId: id, forkNote }) : null;
 }
 
 export function generateId(): string {
@@ -189,11 +244,25 @@ export function exportRecipesJSON(): string {
   return JSON.stringify(getRecipes(), null, 2);
 }
 
-export function importRecipesFromJSON(json: string): { added: number; skipped: number } {
+export function importRecipesFromJSON(json: string) {
   const incoming: unknown = JSON.parse(json);
   if (!Array.isArray(incoming)) throw new Error("Invalid format: expected an array");
+  return addMissingRecipes(incoming);
+}
+
+function validBackup(recipe: Recipe) {
+  const uniqueIds = (rows: { id: string }[]) => new Set(rows.map(row => row.id)).size === rows.length;
+  return recipe.name.trim() && !["new", "import", ".", ".."].includes(recipe.id)
+    && !/[/?#%\\\s]/.test(recipe.id)
+    && uniqueIds(recipe.ingredients) && uniqueIds(recipe.steps) && uniqueIds(recipe.bakeLog)
+    && recipe.bakeLog.every(entry => entry.photos?.every(photo => /^data:image\/(?:png|jpe?g|webp|gif);base64,/i.test(photo)) ?? true);
+}
+
+export function addMissingRecipes(incoming: unknown[], skipMatchingNames = false) {
   const existing = getRecipes();
-  const existingIds = new Set(existing.map((r) => r.id));
+  const positions = new Map(existing.map((recipe, index) => [recipe.id, index]));
+  const restoredStarters: Recipe[] = [];
+  const existingNames = new Set(existing.map((r) => r.name.trim().toLowerCase()));
   let added = 0;
   let skipped = 0;
   for (const record of incoming) {
@@ -203,14 +272,32 @@ export function importRecipesFromJSON(json: string): { added: number; skipped: n
       continue;
     }
     const recipe = result.data as Recipe;
-    if (existingIds.has(recipe.id)) {
+    if (!validBackup(recipe) || (skipMatchingNames && existingNames.has(recipe.name.trim().toLowerCase()))) {
       skipped++;
       continue;
     }
-    existing.push({ ...recipe, bakeLog: recipe.bakeLog || [], notes: recipe.notes || "" });
-    existingIds.add(recipe.id);
+    const position = positions.get(recipe.id);
+    recipe.tags = [...new Set(recipe.tags.map(tag => tag.trim()).filter(Boolean))];
+    if (position === undefined) {
+      positions.set(recipe.id, existing.length);
+      existing.push(recipe);
+    } else {
+      // A fresh device already has the three built-in IDs. Never replace a baker's edits.
+      const starter = !skipMatchingNames && SAMPLE_RECIPES.find(sample => sample.id === recipe.id);
+      const current = starter && JSON.stringify(RecipeSchema.parse(existing[position]));
+      if (!starter || JSON.stringify(RecipeSchema.parse(starter)) !== current || current === JSON.stringify(recipe)) {
+        skipped++;
+        continue;
+      }
+      existing[position] = recipe;
+      restoredStarters.push(recipe);
+    }
+    existingNames.add(recipe.name.trim().toLowerCase());
     added++;
   }
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
+  if (added) {
+    localStorage.setItem(STORAGE_KEY, JSON.stringify(existing));
+    for (const recipe of restoredStarters) reconcileTimers(recipe.id, recipe);
+  }
   return { added, skipped };
 }

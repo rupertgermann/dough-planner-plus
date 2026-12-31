@@ -1,4 +1,5 @@
-@import url('https://fonts.googleapis.com/css2?family=Cinzel:wght@400;600;700&family=JetBrains+Mono:wght@400;500&family=Inter:wght@400;500;600;700&display=swap');
+@import '@fontsource-variable/newsreader/standard.css';
+@import '@fontsource-variable/dm-sans';
 
 @tailwind base;
 @tailwind components;
@@ -6,337 +7,181 @@
 
 @layer base {
   :root {
-    --background: 45 30% 98%;
-    --foreground: 30 20% 15%;
-
-    --card: 45 40% 99%;
-    --card-foreground: 30 20% 15%;
-
-    --popover: 45 40% 99%;
-    --popover-foreground: 30 20% 15%;
-
-    --primary: 38 85% 45%;
-    --primary-foreground: 0 0% 100%;
-
-    --secondary: 45 35% 92%;
-    --secondary-foreground: 30 25% 25%;
-
-    --muted: 45 25% 94%;
-    --muted-foreground: 30 15% 40%;
-
-    --accent: 157 55% 27%;
-    --accent-foreground: 0 0% 100%;
-
-    --destructive: 0 72% 45%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 38 30% 85%;
-    --input: 38 30% 88%;
-    --ring: 38 85% 45%;
-
-    --radius: 0.75rem;
-
-    --sidebar-background: 45 35% 96%;
-    --sidebar-foreground: 30 15% 30%;
-    --sidebar-primary: 38 85% 45%;
-    --sidebar-primary-foreground: 0 0% 100%;
-    --sidebar-accent: 45 30% 90%;
-    --sidebar-accent-foreground: 30 15% 30%;
-    --sidebar-border: 38 25% 85%;
-    --sidebar-ring: 38 85% 45%;
-
-    --neon: 157 55% 27%;
-    --neon-cyan: 185 55% 28%;
-    --brass: 38 85% 45%;
-    --brass-text: 38 85% 28%;
-    --brass-highlight: 38 75% 32%;
-    --copper: 22 65% 40%;
-    --ember: 15 75% 45%;
-    --violet-glow: 270 50% 50%;
-
-    --success: 152 60% 38%;
-    --success-foreground: 0 0% 98%;
-    --warning: 38 85% 48%;
-    --warning-foreground: 30 20% 15%;
-    --info: 199 75% 45%;
-    --info-foreground: 0 0% 98%;
-
-    --transition-fast: 150ms cubic-bezier(0.4, 0, 0.2, 1);
-    --transition-base: 300ms cubic-bezier(0.4, 0, 0.2, 1);
-    --transition-slow: 500ms cubic-bezier(0.4, 0, 0.2, 1);
-    --transition-spring: 500ms cubic-bezier(0.34, 1.56, 0.64, 1);
+    --background: 40 38% 97%;
+    --foreground: 25 24% 15%;
+    --card: 40 100% 100%;
+    --card-foreground: var(--foreground);
+    --popover: var(--card);
+    --popover-foreground: var(--foreground);
+    --primary: 15 68% 39%;
+    --primary-foreground: 40 100% 99%;
+    --secondary: 36 33% 92%;
+    --secondary-foreground: 26 22% 23%;
+    --muted: 38 25% 94%;
+    --muted-foreground: 28 9% 38%;
+    --accent: 25 56% 92%;
+    --accent-foreground: 17 64% 30%;
+    --destructive: 3 72% 40%;
+    --destructive-foreground: 0 0% 100%;
+    --border: 32 22% 85%;
+    --input: 28 11% 53%;
+    --ring: var(--primary);
+    --radius: 0.875rem;
+    --success: 152 33% 29%;
+    --success-foreground: 0 0% 100%;
+    --warning: 31 79% 29%;
+    --warning-foreground: 0 0% 100%;
+    --info: 200 65% 32%;
+    --info-foreground: 0 0% 100%;
+    --oat: 36 55% 88%;
+    --butter: 43 75% 88%;
+    --sage: 82 24% 86%;
+    --clay: 18 55% 88%;
   }
 
   .dark {
-    --background: 228 18% 6%;
-    --foreground: 42 25% 90%;
-
-    --card: 225 15% 10%;
-    --card-foreground: 42 25% 90%;
-
-    --popover: 225 15% 10%;
-    --popover-foreground: 42 25% 90%;
-
-    --primary: 38 85% 52%;
-    --primary-foreground: 228 18% 6%;
-
-    --secondary: 225 12% 16%;
-    --secondary-foreground: 42 18% 75%;
-
-    --muted: 225 12% 14%;
-    --muted-foreground: 225 10% 65%;
-
-    --accent: 157 100% 49%;
-    --accent-foreground: 228 18% 6%;
-
-    --destructive: 0 72% 51%;
-    --destructive-foreground: 0 0% 98%;
-
-    --border: 225 12% 18%;
-    --input: 225 12% 18%;
-    --ring: 38 85% 52%;
-
-    --sidebar-background: 225 15% 8%;
-    --sidebar-foreground: 42 18% 75%;
-    --sidebar-primary: 38 85% 52%;
-    --sidebar-primary-foreground: 228 18% 6%;
-    --sidebar-accent: 225 12% 14%;
-    --sidebar-accent-foreground: 42 18% 75%;
-    --sidebar-border: 225 12% 16%;
-    --sidebar-ring: 38 85% 52%;
-
-    --neon: 157 100% 49%;
-    --neon-cyan: 185 100% 55%;
-    --brass: 38 85% 52%;
-    --brass-text: 38 85% 52%;
-    --brass-highlight: 45 90% 68%;
-    --copper: 22 75% 52%;
-    --ember: 15 90% 55%;
-    --violet-glow: 270 80% 65%;
-
-    --success: 152 69% 41%;
-    --success-foreground: 0 0% 98%;
-    --warning: 38 92% 50%;
-    --warning-foreground: 228 18% 6%;
-    --info: 199 89% 48%;
-    --info-foreground: 0 0% 98%;
-  }
-}
-
-@layer base {
-  * {
-    @apply border-border;
+    --background: 25 12% 10%;
+    --foreground: 40 34% 93%;
+    --card: 26 11% 14%;
+    --primary: 20 85% 70%;
+    --primary-foreground: 18 40% 12%;
+    --secondary: 30 10% 22%;
+    --secondary-foreground: 38 33% 91%;
+    --muted: 32 8% 18%;
+    --muted-foreground: 35 13% 72%;
+    --accent: 21 29% 24%;
+    --accent-foreground: 24 89% 78%;
+    --destructive: 4 87% 73%;
+    --destructive-foreground: 0 17% 12%;
+    --border: 30 9% 26%;
+    --input: 30 8% 47%;
+    --success: 133 32% 71%;
+    --warning: 37 80% 73%;
+    --info: 201 78% 79%;
+    --oat: 32 19% 23%;
+    --butter: 42 21% 23%;
+    --sage: 86 13% 22%;
+    --clay: 18 20% 24%;
   }
 
+  * { @apply border-border; }
+  /* Keep labels visible on focus. On short screens, let the toolbar scroll away. */
+  @media (min-height: 22rem) {
+    .editor-toolbar { position: sticky; }
+    html:has(.editor-toolbar) { scroll-padding-block: 7rem 1rem; }
+  }
+  @media (max-width: 1023px) and (min-height: 32rem) {
+    html:has(.recipe-jumps) { scroll-padding-top: 3.5rem; }
+    .recipe-jumps ~ * :is(input, textarea, select) { scroll-margin-top: 1.75rem; }
+  }
   body {
-    @apply bg-background text-foreground;
-    font-family: "Inter", system-ui, -apple-system, sans-serif;
+    @apply bg-background text-foreground antialiased;
+    font-family: "DM Sans Variable", system-ui, sans-serif;
+    overflow-wrap: anywhere;
   }
+  #root { display: flex; flex-direction: column; min-height: 100dvh; }
+  h1, h2 { @apply font-serif font-medium tracking-tight; text-wrap: pretty; }
+  h1 { font-size: clamp(2.25rem, 3.8vw, 3.5rem); line-height: 1.06; }
+  h2 { @apply text-2xl leading-tight; }
+  svg { flex: none; }
+  :focus-visible { @apply outline outline-2 outline-offset-4 outline-ring; }
+  [tabindex="-1"]:focus { outline: none; }
+  input, textarea, select { min-width: 0; }
+  input:not(:focus) { text-overflow: ellipsis; }
+  input[type="date"], input[type="time"] { display: block; }
+  textarea { resize: vertical; }
+  textarea:not(#source-text) { field-sizing: content; max-height: 45vh; }
+  input[aria-invalid="true"], textarea[aria-invalid="true"] { @apply border-destructive ring-destructive; }
+  ::selection { @apply bg-primary/20; }
+}
 
-  h1, h2, h3 {
-    font-family: "Cinzel", serif;
+@layer components {
+  .shell { @apply mx-auto w-full max-w-[1256px] px-4 sm:px-7 lg:px-12; }
+  .page { @apply shell flex-1 pb-12 pt-6 sm:pb-16 sm:pt-10; }
+  .panel { @apply min-w-0 rounded-lg border bg-card p-5 text-card-foreground sm:p-6; }
+  .section-head { @apply flex flex-wrap items-center justify-between gap-2; }
+  .section-head h2 { @apply pt-1 text-[1.625rem]; }
+  .chip {
+    @apply inline-flex min-h-9 items-center justify-center gap-1 rounded-full border border-border px-2 py-1 text-xs min-[410px]:px-2.5 sm:px-3.5 sm:text-[13px] font-medium leading-tight text-muted-foreground transition-colors hover:border-foreground/40 hover:text-foreground;
+  }
+  .chip[aria-pressed="true"] { @apply border-foreground bg-foreground text-background; }
+  .muted-action { @apply text-muted-foreground hover:bg-secondary hover:text-foreground; }
+  .inline-link { @apply inline-flex items-center gap-1.5 text-sm font-semibold text-primary underline-offset-4 hover:underline; }
+  .field { @apply grid min-w-0 gap-1.5 text-sm font-medium; }
+  .field > input, .field > textarea { @apply font-normal; }
+  .cost-row {
+    @apply grid gap-2;
+    grid-template-columns: minmax(0, 1fr) clamp(6rem, 30%, 7rem) clamp(4rem, 20%, 5rem);
+  }
+  @container (max-width: 16.5rem) {
+    .cost-row { grid-template-columns: minmax(0, 1fr) 4rem; }
+    .cost-row > span:first-child { display: none; }
+    .cost-row > label { grid-column: 1 / -1; }
+  }
+  .ingredient-labels { display: none; }
+  .ingredient-row { grid-template-columns: minmax(0, 1fr) auto; @apply py-3; }
+  .ingredient-row + .ingredient-row { @apply border-t; }
+  .ingredient-measures { @apply grid grid-cols-3; }
+  @container (min-width: 27rem) {
+    .ingredient-labels, .ingredient-row {
+      display: grid;
+      grid-template-columns: minmax(0, 1fr) 5rem 4.75rem 4.5rem 2.25rem;
+    }
+    .ingredient-row { padding-block: 0; }
+    .ingredient-row + .ingredient-row { @apply mt-2 border-0; }
+    .ingredient-measures { display: contents; }
+    .ingredient-measures span { display: none; }
+  }
+  @container (max-width: 14rem) {
+    .ingredient-measures { grid-template-columns: 1fr; }
+    .ingredient-measures .field { grid-template-columns: 4.5rem minmax(0, 1fr); align-items: center; }
+    .ingredient-heading > span { display: none; }
+  }
+  /* Keep a previous toast from covering the controls of a newly opened dialog. */
+  body:has([role="dialog"], [role="alertdialog"]) [data-sonner-toaster] { z-index: 40; }
+  .soft-shadow { box-shadow: 0 1px 3px hsl(33 30% 20% / .05), 0 5px 16px -10px hsl(33 30% 20% / .12); }
+  .recipe-notes :is(ul, ol) { @apply space-y-1.5 pl-5; }
+  .recipe-notes ul { list-style-type: disc; }
+  .recipe-notes ol { list-style-type: decimal; }
+  .recipe-notes :is(h1, h2, h3, h4) { @apply font-sans text-base font-semibold leading-snug text-foreground; }
+  .recipe-notes > * + * { @apply mt-2; }
+  .recipe-notes :is(table, pre) { display: block; overflow: auto; }
+  .recipe-notes :is(th, td) { @apply border px-2 py-1; }
+  .recipe-notes blockquote { @apply border-l-2 border-primary pl-3; }
+  .recipe-notes a { @apply text-primary underline underline-offset-4; }
+  .disclosure summary { @apply flex cursor-pointer list-none items-center gap-3 py-4 font-medium; }
+  .disclosure summary::-webkit-details-marker { display: none; }
+  .disclosure[open] summary > svg:last-child { transform: rotate(180deg); }
+}
+
+@container (max-width: 9.25rem) {
+  header .wordmark { display: none; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: .01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: .01ms !important;
+    scroll-behavior: auto !important;
   }
 }
 
-/* Keyframes removed — infinite CSS animations were causing high GPU usage */
-
-@layer utilities {
-  .neon-glow {
-    text-shadow: 0 0 7px hsl(var(--neon) / 0.7), 0 0 25px hsl(var(--neon) / 0.35), 0 0 50px hsl(var(--neon) / 0.15);
-  }
-
-  .neon-border {
-    box-shadow: 0 0 8px hsl(var(--neon) / 0.2), inset 0 0 8px hsl(var(--neon) / 0.06), 0 0 20px hsl(var(--neon) / 0.08);
-  }
-
-  .brass-glow {
-    box-shadow: 0 0 15px hsl(var(--brass) / 0.25), 0 4px 12px hsl(0 0% 0% / 0.5), 0 0 40px hsl(var(--brass) / 0.08);
-  }
-
-  .brass-shimmer {
-    background: linear-gradient(
-      110deg,
-      hsl(var(--brass)) 0%,
-      hsl(var(--brass) / 0.8) 40%,
-      hsl(45 90% 70%) 50%,
-      hsl(var(--brass) / 0.8) 60%,
-      hsl(var(--brass)) 100%
-    );
-  }
-
-  .steampunk-bg {
-    background-image:
-      radial-gradient(ellipse at 15% 80%, hsl(var(--brass) / 0.06) 0%, transparent 50%),
-      radial-gradient(ellipse at 85% 20%, hsl(var(--neon) / 0.04) 0%, transparent 40%),
-      radial-gradient(ellipse at 50% 50%, hsl(var(--violet-glow) / 0.02) 0%, transparent 60%),
-      radial-gradient(circle at 70% 80%, hsl(var(--ember) / 0.03) 0%, transparent 35%);
-  }
-
-  .dark .steampunk-bg {
-    background-image:
-      radial-gradient(ellipse at 15% 80%, hsl(var(--brass) / 0.08) 0%, transparent 50%),
-      radial-gradient(ellipse at 85% 20%, hsl(var(--neon) / 0.06) 0%, transparent 40%),
-      radial-gradient(ellipse at 50% 50%, hsl(var(--violet-glow) / 0.03) 0%, transparent 60%),
-      radial-gradient(circle at 70% 80%, hsl(var(--ember) / 0.04) 0%, transparent 35%);
-  }
-
-  .aurora-bg {
-    background: hsl(var(--background));
-  }
-
-  .dark .aurora-bg {
-    background: linear-gradient(
-      135deg,
-      hsl(var(--background)) 0%,
-      hsl(225 20% 8%) 25%,
-      hsl(var(--background)) 50%,
-      hsl(220 18% 9%) 75%,
-      hsl(var(--background)) 100%
-    );
-  }
-
-  /* noise-overlay and mechanical-pattern pseudo-elements removed — SVG feTurbulence
-     and 6-layer gradient overlays were causing high GPU compositing cost */
-
-  .card-glow {
-    position: relative;
-    overflow: hidden;
-  }
-
-  .card-glow::before {
-    content: '';
-    position: absolute;
-    top: 0;
-    left: 0;
-    right: 0;
-    height: 1px;
-    background: linear-gradient(90deg, transparent, hsl(var(--brass) / 0.5), hsl(var(--neon) / 0.3), transparent);
-  }
-
-  .card-hover {
-    transition: all 0.4s cubic-bezier(0.4, 0, 0.2, 1);
-  }
-
-  .card-hover:hover {
-    transform: translateY(-4px);
-    box-shadow:
-      0 0 20px hsl(var(--brass) / 0.15),
-      0 8px 30px hsl(0 0% 0% / 0.4),
-      0 0 60px hsl(var(--neon) / 0.05);
-  }
-
-  .divider-glow {
-    height: 1px;
-    background: linear-gradient(90deg, transparent, hsl(var(--brass) / 0.4), hsl(var(--neon) / 0.2), hsl(var(--brass) / 0.4), transparent);
-  }
-
-  .text-brass {
-    color: hsl(var(--brass-text));
-  }
-
-  .text-gradient-brass {
-    background: linear-gradient(135deg, hsl(var(--brass-text)), hsl(var(--brass-highlight)), hsl(var(--copper)));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  .text-gradient-neon {
-    background: linear-gradient(135deg, hsl(var(--neon)), hsl(var(--neon-cyan)));
-    -webkit-background-clip: text;
-    -webkit-text-fill-color: transparent;
-    background-clip: text;
-  }
-
-  /* .gear-slow, .gear-reverse, .floating animation classes removed */
-
-  .font-mono-tech {
-    font-family: "JetBrains Mono", ui-monospace, monospace;
-  }
-
-  .glass {
-    background: hsl(var(--card) / 0.85);
-    border: 1px solid hsl(var(--border) / 0.5);
-  }
-
-  .glass-heavy {
-    background: hsl(var(--card) / 0.95);
-    border: 1px solid hsl(var(--border) / 0.6);
-  }
-
-  .transition-fast {
-    transition: all var(--transition-fast);
-  }
-
-  .transition-base {
-    transition: all var(--transition-base);
-  }
-
-  .transition-slow {
-    transition: all var(--transition-slow);
-  }
-
-  .transition-spring {
-    transition: all var(--transition-spring);
-  }
-}
-
-/* ===== Print Styles ===== */
 @media print {
-  *,
-  *::before,
-  *::after {
+  @page { margin: 14mm; }
+  *, *::before, *::after {
     background: transparent !important;
-    color: #000 !important;
+    color: #141414 !important;
+    border-color: #bbb !important;
     box-shadow: none !important;
     text-shadow: none !important;
-    -webkit-text-fill-color: #000 !important;
-    animation: none !important;
-    transition: none !important;
-    backdrop-filter: none !important;
-    -webkit-backdrop-filter: none !important;
-    opacity: 1 !important;
   }
-
-  body {
-    font-family: "Georgia", "Times New Roman", serif !important;
-    font-size: 12pt;
-    line-height: 1.5;
-  }
-
-  h1, h2, h3 {
-    font-family: "Georgia", "Times New Roman", serif !important;
-  }
-
-  .noise-overlay::after,
-  .mechanical-pattern::before,
-  .card-glow::before,
-  .divider-glow {
-    display: none !important;
-    content: none !important;
-  }
-
-  /* Cards: simple bordered boxes */
-  [class*="card-glow"],
-  [class*="glass"] {
-    border: 1px solid #ccc !important;
-    background: #fff !important;
-    border-radius: 4px !important;
-  }
-
-  /* Timeline dots */
-  .rounded-full {
-    border-color: #333 !important;
-    background: #fff !important;
-  }
-
-  /* Links */
-  a {
-    text-decoration: none !important;
-  }
-
-  /* Page margins */
-  @page {
-    margin: 1.5cm;
-  }
+  body { font-size: 10pt; line-height: 1.4; }
+  #root { display: block; min-height: 0; }
+  .shell, .page, .panel { max-width: none; padding: 0; border: 0; }
+  h1 { font-size: 23pt; }
+  h2 { font-size: 15pt; break-after: avoid; }
+  h3, .section-head { break-after: avoid; }
+  li, tr { break-inside: avoid; }
+  button, [data-sonner-toaster], .toaster { display: none !important; }
 }

@@ -1,125 +1,108 @@
-import { ImportedRecipeDraft } from "./import-schema";
+import { findIngredientUnitDefinition, measurement, parseAmount } from "./measurement-conversion";
+import type { ImportedIngredient, ImportedRecipeDraft } from "./import-schema";
 import { normalizeImportedRecipeDraft } from "./normalize-import";
 
-function parseDurationMinutes(line: string): number {
-  const durationMatch = line.match(/(\d+)\s*(min|mins|minute|minutes|hour|hours|hr|hrs|h)\b/i);
+const amountPrefix = new RegExp(String.raw`^(${measurement.source})\s*([^\s\d.,/%–—-].*)$`, "i");
+const amountSuffix = new RegExp(String.raw`^(.+?)(?:\s*[:–—]\s*|\s+-\s+|\s+)(${measurement.source})\s*(fl\.?\s*oz\.?|fluid ounces?|\S+)$`, "i");
+const duration = new RegExp(
+  String.raw`(\bevery\s+)?(${measurement.source})\s*(days?|hours?|hrs?|h|minutes?|mins?|m)\b`, "gi",
+);
+const stepsHeading = /^(instructions?|directions?|method|steps?)\s*:?$/i;
+const stepNumber = /^(?:step\s+\d+\b\s*[:.)–-]?|\d+[.):](?!\d))\s*/i;
+const bullet = /^[-•*]\s*/;
+const otherUnits = /^(?:mg|kg|gr?|(?:kilo)?grams?|ml|l|(?:milli)?lit(?:er|re)s?|small|medium|large|pinch(?:es)?|packets?|sachets?|cloves?)$/i;
 
-  if (!durationMatch) {
-    return 0;
+function parseDuration(line: string) {
+  const compact = line.replace(/(\d)h(\d{1,2})\s*(?:minutes?|mins?|m)?\b/gi, "$1h $2m");
+  const parts = Array.from(compact.matchAll(duration));
+  const factor = (unit: string) => /^d/i.test(unit) ? 1440 : /^h/i.test(unit) ? 60 : 1;
+  const spans: { minutes: number; range: boolean }[] = [];
+  for (let i = 0; i < parts.length; i++) {
+    const [text, every, amount, unit] = parts[i];
+    const bounds = amount.split(/[-–—]|to/i).map(value => parseAmount(value) ?? 0);
+    let minutes = Math.min(...bounds) * factor(unit);
+    // “1 hour, 15 minutes” is one duration. “30 minutes, 20 minutes for rolls” gives alternatives.
+    const next = parts[i + 1];
+    if (next && !next[1] && factor(next[3]) < factor(unit) && /^\d+$/.test(next[2])) {
+      const between = compact.slice(parts[i].index + text.length, next.index);
+      if (/^\s*,?\s*(?:and\s*)?$/i.test(between)) {
+        minutes += Number(next[2]) * factor(next[3]);
+        i++;
+      }
+    }
+    if (!every) spans.push({ minutes, range: bounds.length > 1 });
+  }
+  const first = spans[0];
+  if (!first) return { minutes: 0, warning: parts.length ? "only gives a repeat interval. Add the total time if you know it." : "" };
+  const warning = spans.length > 1 ? "lists several times. The timer uses the first one."
+    : first.range ? "gives a time range. The timer uses the shorter time." : "";
+  return { minutes: Math.round(first.minutes), warning };
+}
+
+function stepName(text: string) {
+  if (text.length <= 50) return text;
+  const firstClause = text.split(/[,;:.!?]\s+|\s+(?:and|then)\s+/i)[0];
+  return firstClause.length <= 50 ? firstClause : text.slice(0, 49).replace(/\s+\S*$/, "") + "…";
+}
+
+function parseIngredient(line: string): ImportedIngredient {
+  const isUnit = (unit: string) => otherUnits.test(unit) || findIngredientUnitDefinition(unit);
+  const parts = line.match(amountPrefix);
+  if (!parts) {
+    const tail = line.replace(/\s+/g, " ").match(amountSuffix);
+    if (tail && isUnit(tail[3])) return { name: tail[1], amount: tail[2], unit: tail[3] };
+    return { name: line, amount: "", unit: "" };
   }
 
-  const value = Number.parseInt(durationMatch[1], 10);
-  const unit = durationMatch[2].toLowerCase();
-
-  if (!Number.isFinite(value)) {
-    return 0;
+  const [, amount, rest] = parts;
+  const pair = rest.match(/^(fl\.?\s*oz\.?|fluid ounces?|\S+)\s+(?:of\s+)?(.+)$/i);
+  if (pair && isUnit(pair[1])) {
+    return { name: pair[2], amount, unit: pair[1] };
   }
-
-  return unit.startsWith("h") ? value * 60 : value;
-}
-
-function looksLikeIngredientLine(line: string): boolean {
-  return /^[-•*]/.test(line) || /^[\d½¼¾⅓⅔⅛]/.test(line) || /^\d+\s*\/\s*\d+/.test(line);
-}
-
-function inferRecipeName(lines: string[]): string {
-  const candidate = lines.find((line) => {
-    const lower = line.toLowerCase();
-
-    return (
-      line.length > 3 &&
-      line.length < 80 &&
-      !lower.startsWith("source url:") &&
-      !lower.includes("ingredient") &&
-      !lower.includes("instruction") &&
-      !lower.includes("direction") &&
-      !lower.includes("method") &&
-      !looksLikeIngredientLine(line)
-    );
-  });
-
-  return candidate ?? "Imported Recipe";
-}
-
-function isIngredientHeader(line: string): boolean {
-  return /^(ingredients?|what you need)\b/i.test(line);
-}
-
-function isInstructionHeader(line: string): boolean {
-  return /^(instructions?|directions?|method|steps?)\b/i.test(line);
+  return { name: rest, amount, unit: "" };
 }
 
 export function quickParseRecipeText(text: string): ImportedRecipeDraft {
-  const lines = text
-    .replace(/\r/g, "")
-    .split("\n")
-    .map((line) => line.trim())
-    .filter(Boolean);
-
-  const ingredients: ImportedRecipeDraft["ingredients"] = [];
+  const lines = text.split(/\r?\n/).map(line => line.trim().replace(/^#{1,6}\s+/, "").replace(/^\*\*(.+?)\*\*(:?)$/, "$1$2")).filter(Boolean);
+  const ingredients: ImportedIngredient[] = [];
   const steps: ImportedRecipeDraft["steps"] = [];
+  const notes: string[] = [];
   const warnings: string[] = [];
-
-  let section: "unknown" | "ingredients" | "steps" = "unknown";
+  const explicitSteps = lines.some(line => stepsHeading.test(line));
+  let name = "";
+  let section: "unknown" | "ingredients" | "steps" | "notes" = "unknown";
 
   for (const line of lines) {
-    const lower = line.toLowerCase();
-
-    if (isIngredientHeader(line)) {
+    if (/^(ingredients?|what you need)\s*:?$/i.test(line)) {
       section = "ingredients";
-      continue;
-    }
-
-    if (isInstructionHeader(line)) {
+    } else if (stepsHeading.test(line)) {
       section = "steps";
-      continue;
-    }
-
-    const numberedStep = /^\d+[.)]\s+/.test(line);
-    if (section === "ingredients" || (section === "unknown" && !numberedStep && looksLikeIngredientLine(line) && !lower.includes("min"))) {
-      const normalizedLine = line.replace(/^[-•*]\s*/, "");
-      const match = normalizedLine.match(/^(\d+\s+\d+\/\d+|\d+(?:\.\d+)?\s*[½¼¾⅓⅔⅛]|[\d./½¼¾⅓⅔⅛]+)\s*([a-zA-Z]{1,8})?\s+(.+)/);
-
-      if (match) {
-        ingredients.push({
-          name: match[3].replace(/^(of\s+)/i, "").trim(),
-          amount: match[1].trim(),
-          unit: (match[2] ?? "").trim(),
-        });
-      } else {
-        ingredients.push({
-          name: normalizedLine,
-          amount: "",
-          unit: "",
-        });
+    } else if (/^(notes?|tips?)\s*:?$/i.test(line)) {
+      section = "notes";
+    } else if (section === "notes") {
+      notes.push(line);
+    } else {
+      const content = line.replace(stepNumber, "").replace(bullet, "").trim();
+      if (!content) continue;
+      if (section !== "steps") {
+        const item = parseIngredient(content);
+        if (explicitSteps || !stepNumber.test(line) || item.unit) {
+          if (section === "ingredients" || bullet.test(line) || item.amount) ingredients.push(item);
+          else if (!name && line.length > 3 && line.length < 80 && !/^source url:/i.test(line)) name = line;
+          continue;
+        }
       }
-
-      continue;
+      section = "steps";
+      const { minutes, warning } = parseDuration(content);
+      steps.push({ name: stepName(content), durationMinutes: minutes, instructions: content });
+      if (warning) warnings.push(`Step ${steps.length} ${warning}`);
     }
-
-    if (section === "steps" || numberedStep) {
-      const instructions = line.replace(/^\d+[.)]\s*/, "").trim();
-
-      steps.push({
-        name: instructions.slice(0, 50) || "Step",
-        durationMinutes: parseDurationMinutes(line),
-        instructions,
-      });
-    }
-  }
-
-  if (ingredients.length === 0) {
-    warnings.push("No ingredients were confidently detected.");
-  }
-
-  if (steps.length === 0) {
-    warnings.push("No steps were confidently detected.");
   }
 
   return normalizeImportedRecipeDraft({
-    name: inferRecipeName(lines),
-    description: "Imported with quick parse",
-    notes: "",
+    name: name || "Imported Recipe",
+    description: "",
+    notes: notes.join("\n"),
     tags: [],
     ingredients,
     steps,

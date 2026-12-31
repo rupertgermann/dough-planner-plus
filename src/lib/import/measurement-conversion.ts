@@ -10,7 +10,18 @@ const UNICODE_FRACTIONS: Record<string, string> = {
   "⅓": "1/3",
   "⅔": "2/3",
   "⅛": "1/8",
+  "⅜": "3/8",
+  "⅝": "5/8",
+  "⅞": "7/8",
 };
+
+const quantity = /(?:\d+\s+)?\d+\/\d+|\d+(?:[.,]\d+)?(?:\s*[½¼¾⅓⅔⅛⅜⅝⅞])?|[.,]\d+|[½¼¾⅓⅔⅛⅜⅝⅞]/;
+
+// Match a range as one expression so conversion can never rewrite just the second endpoint.
+export const measurement = new RegExp(String.raw`(?:${quantity.source})(?:\s*(?:[-–—]|to)\s*(?:${quantity.source}))?`, "i");
+
+// "1,250" can mean either 1250 or 1.25. Leave it unchanged until the baker clarifies.
+export const ambiguousAmount = (value: string) => /^[1-9]\d{0,2},\d{3}$/.test(value.trim());
 
 const INGREDIENT_UNIT_MAP: Array<{
   unitPatterns: RegExp[];
@@ -65,12 +76,13 @@ const INGREDIENT_UNIT_MAP: Array<{
 ];
 
 function normalizeNumericText(value: string): string {
-  return value.replace(/[½¼¾⅓⅔⅛]/g, (match) => ` ${UNICODE_FRACTIONS[match] ?? match}`);
+  return value.replace(/[½¼¾⅓⅔⅛⅜⅝⅞]/g, (match) => ` ${UNICODE_FRACTIONS[match] ?? match}`);
 }
 
 function formatMetricValue(value: number, metricUnit: string): string {
   if (metricUnit === "g" || metricUnit === "ml") {
-    return String(Math.round(value));
+    // A small spoonful of yeast can be less than one millilitre.
+    return value < 4 ? String(Number(value.toPrecision(3))) : String(Math.round(value));
   }
 
   if (metricUnit === "cm") {
@@ -96,12 +108,13 @@ function parseFraction(part: string): number | null {
   return num / den;
 }
 
-function parseAmount(amount: string): number | null {
+export function parseAmount(amount: string): number | null {
+  if (ambiguousAmount(amount)) return null;
   const normalized = normalizeNumericText(amount)
     .replace(/,/g, ".")
     .trim();
 
-  if (!normalized || normalized.includes("-")) {
+  if (!/^(?:\d+\s+)?\d+\/\d+$|^(?:\d+\.?\d*|\.\d+)$/.test(normalized)) {
     return null;
   }
 
@@ -128,7 +141,7 @@ function parseAmount(amount: string): number | null {
   return total > 0 ? total : null;
 }
 
-function findIngredientUnitDefinition(unit: string) {
+export function findIngredientUnitDefinition(unit: string) {
   const normalizedUnit = unit.trim();
   return INGREDIENT_UNIT_MAP.find((entry) =>
     entry.unitPatterns.some((pattern) => pattern.test(normalizedUnit)),
@@ -151,6 +164,7 @@ export function convertIngredientMeasurementToMetric(
   }
 
   const convertedValue = parsedAmount * unitDefinition.factor;
+  if (!Number.isFinite(convertedValue)) return { amount, unit };
   const metricAmount = formatMetricValue(convertedValue, unitDefinition.metricUnit);
   const originalReference = `${amount} ${unit}`.trim();
 
@@ -160,60 +174,32 @@ export function convertIngredientMeasurementToMetric(
   };
 }
 
-function convertTemperatureText(text: string): string {
-  return text.replace(/\b(\d+(?:\.\d+)?)\s*°?\s*F\b/gi, (match, value, offset, source) => {
-    if (offset > 0 && source[offset - 1] === "(") {
-      return match;
-    }
-
-    const fahrenheit = Number.parseFloat(value);
-    if (!Number.isFinite(fahrenheit)) {
-      return match;
-    }
-
-    const celsius = (fahrenheit - 32) * 5 / 9;
-    return `${Math.round(celsius)}°C (${match})`;
-  });
-}
-
-function convertLengthText(text: string): string {
-  return text.replace(/\b(\d+(?:\.\d+)?)\s*(?:-| )?(inches|inch|in)\b/gi, (match, value, _unit, offset, source) => {
-    if (offset > 0 && source[offset - 1] === "(") {
-      return match;
-    }
-
-    const inches = Number.parseFloat(value);
-    if (!Number.isFinite(inches)) {
-      return match;
-    }
-
-    const centimeters = inches * 2.54;
-    return `${formatMetricValue(centimeters, "cm")} cm (${match})`;
-  });
-}
-
-function convertInlineUnitText(text: string): string {
-  return text.replace(
-    /(?<![\w/])(\d+\s+\d+\/\d+|\d+\/\d+|\d+(?:\.\d+)?\s*[½¼¾⅓⅔⅛]|[½¼¾⅓⅔⅛]|\d+(?:\.\d+)?)\s+(cups?|tablespoons?|tbsp\.?|tbsps\.?|teaspoons?|tsp\.?|tsps\.?|fluid ounces?|fl\.?\s?oz\.?|ounces?|oz\.?|pounds?|lbs?\.?)\b/gi,
-    (match, amount, unit, offset, source) => {
-      if (offset > 0 && source[offset - 1] === "(") {
-        return match;
-      }
-
-      const converted = convertIngredientMeasurementToMetric(amount, unit);
-      if (converted.amount === amount && converted.unit === unit) {
-        return match;
-      }
-
-      return `${converted.amount} ${converted.unit}`;
-    },
-  );
-}
+const temperature = new RegExp(String.raw`(?<![\w/.,–—-])(${measurement.source})\s*°?\s*F\b`, "gi");
+const length = new RegExp(String.raw`(?<![\w/.,–—-])(${measurement.source})\s*-?\s*(?:inches|inch|in)\b`, "gi");
+const dimensionContext = /^\s*(?:$|[.,;:)]|×|(?:x|apart|deep|thick|long|wide|tall|high|across|diameter|pans?|tins?|mou?lds?)\b)/i;
+const inlineMeasurement = new RegExp(
+  String.raw`(?<![\w/.,–—-])(${measurement.source})\s+(cups?|tablespoons?|tbsp\.?|tbsps\.?|teaspoons?|tsp\.?|tsps\.?|fluid ounces?|fl\.?\s?oz\.?|ounces?|oz\.?|pounds?|lbs?\.?)\b`, "gi",
+);
 
 export function convertTextMeasurementsToMetric(text: string): string {
-  if (!text || text.includes("°C (") || /\b(?:g|kg|ml|l|cm)\s*\([^)]*\)/i.test(text)) {
-    return text;
-  }
-
-  return convertLengthText(convertInlineUnitText(convertTemperatureText(text)));
+  return text
+    .replace(temperature, (match, value, offset, source) => {
+      const fahrenheit = Number(value);
+      if (source[offset - 1] === "(" || !Number.isFinite(fahrenheit)) return match;
+      const celsius = (fahrenheit - 32) * 5 / 9;
+      return Number.isFinite(celsius) ? `${Math.round(celsius)}°C (${match})` : match;
+    })
+    .replace(length, (match, value, offset, source) => {
+      // “3 in each tin” is a count. Only expand a standalone “in” with a dimension cue.
+      if (/\sin$/i.test(match) && !dimensionContext.test(source.slice(offset + match.length))) return match;
+      const inches = parseAmount(value);
+      if (source[offset - 1] === "(" || !inches || !Number.isFinite(inches * 2.54)) return match;
+      return `${formatMetricValue(inches * 2.54, "cm")} cm (${match})`;
+    })
+    .replace(inlineMeasurement, (match, amount, unit, offset, source) => {
+      if (source[offset - 1] === "(") return match;
+      const converted = convertIngredientMeasurementToMetric(amount, unit);
+      if (converted.amount === amount && converted.unit === unit) return match;
+      return `${converted.amount} ${converted.unit}`;
+    });
 }

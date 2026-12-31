@@ -67,10 +67,24 @@ describe("measurement conversion", () => {
 
   it.each([
     ["", "cups"], ["2", ""], ["2", "pinches"], ["250", "g"], ["to taste", "tsp"],
-    ["1-2", "cups"], ["-1", "cup"], ["0", "cup"], ["1/0", "cup"], ["1/", "cup"],
+    ["1-2", "cups"], ["1,000", "cups"], ["-1", "cup"], ["0", "cup"], ["1/0", "cup"], ["1/", "cup"],
     ["x/2", "cup"], ["Infinity", "cup"], ["  ", "cup"], ["2 (packed)", "cups"], ["473", "ml (2 cups)"],
   ])("leaves %j %j intact when there is no safe conversion", (amount, unit) => {
     expect(convertIngredientMeasurementToMetric(amount, unit)).toEqual({ amount, unit });
+  });
+
+  it("converts the entire measurement and leaves ranges intact", () => {
+    const source = "Score the dough 1/2 inch deep. Bake at 350–375°F. Add 1 to 2 cups of flour. Cut 1–2 inch strips.";
+    const expected = "Score the dough 1.3 cm (1/2 inch) deep. Bake at 350–375°F. Add 1 to 2 cups of flour. Cut 1–2 inch strips.";
+    expect(convertTextMeasurementsToMetric(source)).toBe(expected);
+    expect(convertTextMeasurementsToMetric(expected)).toBe(expected);
+  });
+
+  it("distinguishes inches from counts followed by the word in", () => {
+    const source = "Put 3 in each tin and 2 in a bowl. Space rolls 2 in apart. Use a 10 in pan.";
+    expect(convertTextMeasurementsToMetric(source)).toBe(
+      "Put 3 in each tin and 2 in a bowl. Space rolls 5.1 cm (2 in) apart. Use a 25 cm (10 in) pan.",
+    );
   });
 
   it("preserves alternatives in parentheses and does not reconvert metric annotations", () => {

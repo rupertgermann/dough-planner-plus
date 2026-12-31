@@ -18,6 +18,75 @@ Mix water.`);
     expect(result.ingredients[0]).toEqual({ name: "water", amount: metric, unit: `ml (${amount} cups)` });
   });
 
+  it("keeps numbered step text, units, notes and fractional times when pasted from Markdown", () => {
+    const result = quickParseRecipeText([
+      "# Sunday rolls", "## Ingredients", "- 1,5 kg bread flour", "2 ripe bananas", "1/16 tsp yeast",
+      "**Method:**", "Step 1: Mix for 1½ hours", "Step 2 – Rest for 1 hour and 20 minutes", "3.Bake 1.5 hours",
+      "Notes:", "Leave space for rising.",
+    ].join("\n"));
+    expect(result.name).toBe("Sunday rolls");
+    expect(result.ingredients).toEqual([
+      { name: "bread flour", amount: "1,5", unit: "kg" },
+      { name: "ripe bananas", amount: "2", unit: "" },
+      { name: "yeast", amount: "0.308", unit: "ml (1/16 tsp)" },
+    ]);
+    expect(result.steps.map(step => [step.name, step.durationMinutes])).toEqual([
+      ["Mix for 1½ hours", 90], ["Rest for 1 hour and 20 minutes", 80], ["Bake 1.5 hours", 90],
+    ]);
+    expect(result.notes).toBe("Leave space for rising.");
+  });
+
+  it("keeps ranges separate and reads short clock notation and long cold ferments", () => {
+    const draft = quickParseRecipeText([
+      "Slow loaf", "1,000 g bread flour", ".5 l water", "⅜ tsp yeast", "1–2 tbsp seeds", "¼ to ½ cup of walnuts",
+      "1. Mix for 8min", "2. Rest 1h30m", "3. Refrigerate for 1 day and 2 hours",
+    ].join("\n"));
+    expect(draft.ingredients).toEqual([
+      { name: "bread flour", amount: "1,000", unit: "g" },
+      { name: "water", amount: ".5", unit: "l" },
+      { name: "yeast", amount: "1.85", unit: "ml (⅜ tsp)" },
+      { name: "seeds", amount: "1–2", unit: "tbsp" },
+      { name: "walnuts", amount: "¼ to ½", unit: "cup" },
+    ]);
+    expect(draft.steps.map(step => step.durationMinutes)).toEqual([8, 90, 1560]);
+  });
+
+  it("separates numbered ingredients from directions and fold intervals from total fermentation time", () => {
+    const draft = quickParseRecipeText([
+      "Weekend tin loaf", "Ingredients", "1. Bread flour: 500g", "2. Sea salt 10 g", "3. Water – 350 ml", "4. ½ tsp yeast",
+      "Directions", "1. Fold every 30 minutes for 3 hours", "2. Refrigerate for 12–18 hours", "3. Bake for 35 minutes",
+    ].join("\n"));
+    expect(draft.ingredients).toEqual([
+      { name: "Bread flour", amount: "500", unit: "g" },
+      { name: "Sea salt", amount: "10", unit: "g" },
+      { name: "Water", amount: "350", unit: "ml" },
+      { name: "yeast", amount: "2.46", unit: "ml (½ tsp)" },
+    ]);
+    expect(draft.steps.map(step => step.durationMinutes)).toEqual([180, 720, 35]);
+    expect(draft.steps[1].instructions).toContain("12–18 hours");
+    expect(draft.warnings).toEqual(["Step 2 gives a time range. The timer uses the shorter time."]);
+  });
+
+  it("recognizes numbered measurements without headings and leaves an interval-only step untimed", () => {
+    const draft = quickParseRecipeText("Country loaf\n1. 500 g flour\n2. 325 g water\n1. Mix well\n2. Fold every 30 minutes until doubled");
+    expect(draft.ingredients.map(item => item.name)).toEqual(["flour", "water"]);
+    expect(draft.steps.map(step => step.durationMinutes)).toEqual([0, 0]);
+    expect(draft.warnings).toEqual(["Step 2 only gives a repeat interval. Add the total time if you know it."]);
+  });
+
+  it("combines a single duration but flags instructions with several separate times", () => {
+    const draft = quickParseRecipeText([
+      "Dutch oven bread", "500 g flour", "370 ml water", "1. Rest for 1 hour, 15 minutes.",
+      "2. Bake covered for 20 minutes, then uncovered for 25 minutes.",
+      "3. Bake for 30 minutes, 20 minutes for smaller rolls.",
+      "4. Refrigerate for 12 hours, 24 hours for a tangier loaf.",
+      "5. Fold every 30 minutes, 3 hours total.",
+    ].join("\n"));
+    expect(draft.steps.map(step => step.durationMinutes)).toEqual([75, 20, 30, 720, 180]);
+    expect(draft.steps[1].instructions).toContain("25 minutes");
+    expect(draft.warnings).toEqual([2, 3, 4].map(step => `Step ${step} lists several times. The timer uses the first one.`));
+  });
+
   it("extracts ingredients and steps from structured pasted text", () => {
     const result = quickParseRecipeText(`
       Weekend Sourdough
@@ -56,7 +125,7 @@ Mix water.`);
         heading, "1) Knead - 12 mins", "2. Proof - 2 hrs", "3) Bake - 30 minutes", "4) Cool",
       ].join("\r\n"));
       expect(result).toEqual({
-        name: "Country loaf", description: "Imported with quick parse", notes: "", tags: [], warnings: [],
+        name: "Country loaf", description: "", notes: "", tags: [], warnings: [],
         ingredients: [
           { name: "flour", amount: "500", unit: "g" },
           { name: "water", amount: "59", unit: "ml (¼ cup)" },
@@ -102,7 +171,7 @@ Mix water.`);
     ]);
     expect(result.steps).toEqual([
       { name: "Mix for 25mins at speed 2.", instructions: "Mix for 25mins at speed 2.", durationMinutes: 25 },
-      { name: "Shape each dough piece gently and place it on a fl", instructions: longInstruction, durationMinutes: 45 },
+      { name: "Shape each dough piece gently", instructions: longInstruction, durationMinutes: 45 },
     ]);
   });
 

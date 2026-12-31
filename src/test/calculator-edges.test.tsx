@@ -84,3 +84,19 @@ it("recovers from damaged prices and remembers independent ingredient costs acro
   fireEvent.change(price("Caraway"), { target: { value: "" } });
   expect(screen.queryByText("Total cost")).not.toBeInTheDocument();
 });
+
+it("shows prices saved without a unit and keeps them for grams when another unit gets its own price", () => {
+  const store = "bread-planner-ingredient-costs";
+  localStorage.setItem(store, JSON.stringify({ eggs: 0.3, flour: 0.004 }));
+  render(<BatchCost scale={1} ingredients={[
+    { id: "e", name: "Eggs", amount: "5", unit: "large" }, { id: "f", name: "Flour", amount: "2", unit: "kg" },
+  ]} />);
+  expect(screen.getByLabelText("Price of Eggs per large")).toHaveValue(0.3);
+  expect(screen.getByText("1.50")).toBeVisible();
+  expect(screen.getByText(/saved without a unit/)).toBeVisible();
+  const flour = screen.getByLabelText("Price of Flour per kg");
+  fireEvent.change(flour, { target: { value: "" } });
+  expect(flour).toHaveValue(null);
+  fireEvent.change(flour, { target: { value: "2" } });
+  expect(JSON.parse(localStorage.getItem(store)!)).toEqual({ eggs: 0.3, '["flour","g"]': 0.004, '["flour","kg"]': 2 });
+});

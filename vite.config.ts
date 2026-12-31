@@ -1,9 +1,10 @@
-import { defineConfig } from "vite";
+import { defineConfig, type Plugin } from "vite";
 import react from "@vitejs/plugin-react-swc";
 import path from "path";
 import { componentTagger } from "lovable-tagger";
 import { VitePWA } from "vite-plugin-pwa";
 import { recipeImportDevPlugin } from "./server/vite-recipe-import-plugin";
+import { devRecipeImage } from "./api/recipe-image";
 
 // https://vitejs.dev/config/
 export default defineConfig(({ mode }) => ({
@@ -17,18 +18,23 @@ export default defineConfig(({ mode }) => ({
   plugins: [
     react(),
     recipeImportDevPlugin(),
+    {
+      name: "recipe-image",
+      configureServer(server) {
+        server.middlewares.use("/api/recipe-image", devRecipeImage);
+      },
+    } satisfies Plugin,
     mode === "development" && componentTagger(),
     VitePWA({
       registerType: "autoUpdate",
       includeAssets: ["favicon.ico", "pwa-icon-192.png", "pwa-icon-512.png"],
       manifest: {
-        name: "Bread Scheduler",
-        short_name: "Bread",
+        name: "Dough Planner Plus",
+        short_name: "Dough Planner",
         description: "Plan and schedule your bread baking with precision timetables",
-        theme_color: "#1a1a2e",
-        background_color: "#1a1a2e",
+        theme_color: "#faf9f5",
+        background_color: "#faf9f5",
         display: "standalone",
-        orientation: "portrait-primary",
         start_url: "/",
         icons: [
           {
@@ -50,18 +56,8 @@ export default defineConfig(({ mode }) => ({
         ],
       },
       workbox: {
-        globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
+        globPatterns: ["**/*.{js,css,html,ico,png,svg,webp,woff2}"],
         navigateFallbackDenylist: [/^\/~oauth/],
-        runtimeCaching: [
-          {
-            urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-            handler: "CacheFirst",
-            options: {
-              cacheName: "google-fonts-cache",
-              expiration: { maxEntries: 10, maxAgeSeconds: 60 * 60 * 24 * 365 },
-            },
-          },
-        ],
       },
     }),
   ].filter(Boolean),

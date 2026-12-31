@@ -1,74 +1,58 @@
-import { useState, useEffect } from "react";
+import { useEffect, useState } from "react";
 import { Download } from "lucide-react";
-import { Button } from "@/components/ui/button";
+import { toast } from "sonner";
+import { Button } from "./ui/button";
+import { Dialog, DialogContent, DialogDescription, DialogHeader, DialogTitle, DialogTrigger } from "./ui/dialog";
 
-interface BeforeInstallPromptEvent extends Event {
+interface InstallPrompt extends Event {
   prompt: () => Promise<void>;
   userChoice: Promise<{ outcome: "accepted" | "dismissed" }>;
 }
 
 export function InstallPWA() {
-  const [deferredPrompt, setDeferredPrompt] = useState<BeforeInstallPromptEvent | null>(null);
-  const [installed, setInstalled] = useState(false);
+  const [prompt, setPrompt] = useState<InstallPrompt>();
+  const [installed, setInstalled] = useState(() => window.matchMedia("(display-mode: standalone)").matches
+    || ("standalone" in navigator && navigator.standalone === true));
 
   useEffect(() => {
-    // Check if already in standalone mode
-    if (window.matchMedia("(display-mode: standalone)").matches) {
-      setInstalled(true);
-      return;
+    function ready(event: Event) {
+      event.preventDefault();
+      setPrompt(event as InstallPrompt);
     }
-
-    const handler = (e: Event) => {
-      e.preventDefault();
-      setDeferredPrompt(e as BeforeInstallPromptEvent);
+    const installed = () => setInstalled(true);
+    window.addEventListener("beforeinstallprompt", ready);
+    window.addEventListener("appinstalled", installed);
+    return () => {
+      window.removeEventListener("beforeinstallprompt", ready);
+      window.removeEventListener("appinstalled", installed);
     };
-
-    window.addEventListener("beforeinstallprompt", handler);
-    window.addEventListener("appinstalled", () => setInstalled(true));
-
-    return () => window.removeEventListener("beforeinstallprompt", handler);
   }, []);
 
-  const handleInstall = async () => {
-    if (!deferredPrompt) return;
-    await deferredPrompt.prompt();
-    const { outcome } = await deferredPrompt.userChoice;
-    if (outcome === "accepted") setInstalled(true);
-    setDeferredPrompt(null);
-  };
-
-  // Already installed or no prompt available (iOS doesn't support beforeinstallprompt)
   if (installed) return null;
-
-  // If no deferred prompt, show iOS instructions
-  if (!deferredPrompt) {
-    const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent);
-    if (!isIOS) return null;
-
+  if (prompt) {
     return (
-      <Button
-        variant="outline"
-        size="sm"
-        className="border-brass/20 hover:border-brass/50 hover:bg-brass/5 hover:text-foreground transition-base"
-        onClick={() =>
-          alert("Tap the Share button in Safari, then select 'Add to Home Screen' to install this app.")
+      <Button variant="outline" size="sm" onClick={async () => {
+        setPrompt(undefined);
+        try {
+          await prompt.prompt();
+          if ((await prompt.userChoice).outcome === "accepted") setInstalled(true);
+        } catch {
+          toast.error("Couldn’t open the install prompt. Try your browser’s install menu.");
         }
-      >
-        <Download className="mr-1 h-4 w-4" />
-        Install App
-      </Button>
+      }}><Download /> Install app</Button>
     );
   }
+  if (!/iPad|iPhone|iPod/.test(navigator.userAgent) && !(navigator.platform === "MacIntel" && navigator.maxTouchPoints > 1)) return null;
 
   return (
-    <Button
-      variant="outline"
-      size="sm"
-      className="border-brass/20 hover:border-brass/50 hover:bg-brass/5 hover:text-foreground transition-base"
-      onClick={handleInstall}
-    >
-      <Download className="mr-1 h-4 w-4" />
-      Install App
-    </Button>
+    <Dialog>
+      <DialogTrigger asChild><Button variant="outline" size="sm"><Download /> Install app</Button></DialogTrigger>
+      <DialogContent className="max-w-sm">
+        <DialogHeader className="pr-4 text-left">
+          <DialogTitle>Add to Home Screen</DialogTitle>
+          <DialogDescription>Open this page in Safari, tap Share, then choose Add to Home Screen. Tap Add to confirm.</DialogDescription>
+        </DialogHeader>
+      </DialogContent>
+    </Dialog>
   );
 }

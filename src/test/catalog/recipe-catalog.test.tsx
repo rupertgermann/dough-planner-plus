@@ -45,7 +45,20 @@ it("ships usable recipes in both the starter library and the optional demo catal
   expect(DEMO_RECIPES.every(({ notes }) => notes === "")).toBe(true);
 });
 
-it("loads all demos into the library without replacing an existing recipe", () => {
+it("preserves renamed examples and their bake logs when adding more recipes", async () => {
+  const edited = {
+    ...DEMO_RECIPES[0], name: "My weekday sourdough",
+    bakeLog: [{ id: "bake", date: "2026-03-19", rating: 5, notes: "Great crumb", changes: "" }],
+  };
+  localStorage.setItem("bread-planner-recipes", JSON.stringify([edited]));
+  render(<App />);
+  fireEvent.click(screen.getByRole("button", { name: "Add examples" }));
+  fireEvent.click(await screen.findByRole("button", { name: "Add all 14 recipes" }));
+  expect(getRecipes()).toHaveLength(15);
+  expect(getRecipes()[0]).toEqual(edited);
+});
+
+it("loads all demos into the library without replacing an existing recipe", async () => {
   const [starter] = getRecipes();
   const custom = { ...starter, id: "custom-loaf", name: "My kitchen loaf", notes: "My own bake notes" };
   localStorage.setItem("bread-planner-recipes", JSON.stringify([custom]));
@@ -55,11 +68,12 @@ it("loads all demos into the library without replacing an existing recipe", () =
 
   try {
     const library = render(<App />);
-    fireEvent.click(screen.getByRole("button", { name: "Load Demos" }));
+    fireEvent.click(screen.getByRole("button", { name: "Add examples" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Add all 15 recipes" }));
     library.unmount();
     render(<App />);
 
-    expect(screen.getByText("16 recipes")).toBeVisible();
+    expect(screen.getByRole("status")).toHaveTextContent("16 recipes");
     const [existing, ...demos] = getRecipes();
     expect(existing).toEqual(custom);
     expect(demos).toHaveLength(15);
